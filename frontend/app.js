@@ -38,6 +38,10 @@ let photoUrls = [];
 let siteObjects = [];
 let sketchMode = false;
 let sketchPoints = [];
+let sketchClosed = false;
+let orthoEnabled = false;
+let snapEnabled = true;
+let lastSketchPointer = null;
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 const sketchGroup = new THREE.Group(); scene.add(sketchGroup);
@@ -66,6 +70,7 @@ function addRoofPlane(points) {
   geometry.computeVertexNormals();
   const roofMesh = addMesh(geometry, roofMat);
   roofMesh.userData.isRoofSurface = true;
+  roofMesh.userData.roofOutline = points.map(p => new THREE.Vector3(p[0],p[1],p[2]));
 }
 function clearModel() {
   while (modelGroup.children.length) {
@@ -262,6 +267,7 @@ function buildModel() {
   if (roofType === 'flat') {
     const flatRoof = addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
     flatRoof.userData.isRoofSurface = true;
+    flatRoof.userData.roofOutline = [[-halfL-0.25,roofY+0.11,-halfW-0.25],[halfL+0.25,roofY+0.11,-halfW-0.25],[halfL+0.25,roofY+0.11,halfW+0.25],[-halfL-0.25,roofY+0.11,halfW+0.25]].map(p=>new THREE.Vector3(...p));
   } else if (roofType === 'mono') {
     const over = 0.25;
     const monoY = z => H + ((z + halfW) / W) * rise;
@@ -347,9 +353,30 @@ function clearSketchPreview(){
 }
 function drawSketchPreview(){
   clearSketchPreview();if(!sketchPoints.length)return;
-  const pts=sketchPoints.map(p=>new THREE.Vector3(p.x,p.y+.025,p.z));
-  sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xffc66d})));
-  for(const p of pts){const dot=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xffc66d}));dot.position.copy(p);sketchGroup.add(dot);}
+  const pts=sketchPoints.map(p=>new THREE.Vector3(p.x,p.y+.035,p.z));
+  if(sketchClosed && pts.length>2) pts.push(pts[0].clone());
+  sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:sketchClosed?0x5de0b2:0xffc66d})));
+  for(let i=0;i<sketchPoints.length;i++){
+    const p=pts[i];
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(i===0?.15:.09,12,8),new THREE.MeshBasicMaterial({color:i===0?0x5de0b2:0xffc66d}));
+    dot.position.copy(p);sketchGroup.add(dot);
+  }
+}
+function pointerScreen(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  return{x:event.clientX,y:event.clientY,rect};
+}
+function projectToScreen(point,rect){
+  const v=point.clone().project(camera);
+  return{x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
+}
+function nearestProjectedSegment(pointer,a,b,rect){
+  const pa=projectToScreen(a,rect),pb=projectToScreen(b,rect);
+  const dx=pb.x-pa.x,dy=pb.y-pa.y;
+  const denom=dx*dx+dy*dy;
+  const t=denom?THREE.MathUtils.clamp(((pointer.x-pa.x)*dx+(pointer.y-pa.y)*dy)/denom,0,1):0;
+  const x=pa.x+t*dx,y=pa.y+t*dy;
+  return{distance:Math.hypot(pointer.x-x,pointer.y-y),point:a.clone().lerp(b,t)};
 }
 function roofPointFromPointer(event){
   const rect=renderer.domElement.getBoundingClientRect();
@@ -357,27 +384,86 @@ function roofPointFromPointer(event){
   raycaster.setFromCamera(pointerNdc,camera);
   const roofs=[];modelGroup.traverse(obj=>{if(obj.isMesh&&obj.userData.isRoofSurface)roofs.push(obj);});
   const hits=raycaster.intersectObjects(roofs,false);if(!hits.length)return null;
-  const p=hits[0].point;return{x:+p.x.toFixed(3),y:+p.y.toFixed(3),z:+p.z.toFixed(3)};
+  const hit=hits[0], p=hit.point.clone();
+  let snapLabel='';
+  if(snapEnabled){
+    // Snap to first sketch point to close a polygon.
+    if(sketchPoints.length>=3&&!sketchClosed){
+      const first=new THREE.Vector3(sketchPoints[0].x,sketchPoints[0].y,sketchPoints[0].z);
+      const screen=projectToScreen(first,rect);
+      if(Math.hypot(event.clientX-screen.x,event.clientY-screen.y)<=16){
+        return{x:first.x,y:first.y,z:first.z,snap:'Điểm đầu · đóng biên dạng',close:true};
+      }
+    }
+    // Snap to visible perimeter/ridge edges of roof faces.
+    let best=null;
+    for(const roof of roofs){
+      const outline=roof.userData.roofOutline||[];
+      for(let i=0;i<outline.length;i++){
+        const candidate=nearestProjectedSegment({x:event.clientX,y:event.clientY},outline[i],outline[(i+1)%outline.length],rect);
+        if(!best||candidate.distance<best.distance)best=candidate;
+      }
+    }
+    if(best&&best.distance<=14){p.copy(best.point);snapLabel='Bắt cạnh';}
+  }
+  // F8 Ortho: constrain to the closest X or Z axis from the previous vertex.
+  if(orthoEnabled&&sketchPoints.length&&!snapLabel){
+    const prev=sketchPoints[sketchPoints.length-1];
+    const dx=Math.abs(p.x-prev.x),dz=Math.abs(p.z-prev.z);
+    if(dx>=dz)p.z=prev.z;else p.x=prev.x;
+    // Reproject constrained point onto the actual roof plane.
+    const constrained=new THREE.Vector3(p.x,p.y,p.z);
+    let bestHit=null,bestDistance=Infinity;
+    for(const roof of roofs){
+      const pos=roof.geometry.attributes.position;
+      // For each roof face, raycast a vertical line at the constrained plan coordinate.
+      const downRay=new THREE.Raycaster(new THREE.Vector3(p.x,10000,p.z),new THREE.Vector3(0,-1,0));
+      const candidates=downRay.intersectObject(roof,false);
+      if(candidates.length&&candidates[0].distance<bestDistance){bestHit=candidates[0].point;bestDistance=candidates[0].distance;}
+    }
+    if(bestHit)p.y=bestHit.y;
+    else p.y=hit.point.y;
+  }
+  return{x:+p.x.toFixed(3),y:+p.y.toFixed(3),z:+p.z.toFixed(3),snap:snapLabel};
 }
 function setSketchMode(enabled){
-  sketchMode=enabled;if(!enabled){sketchPoints=[];clearSketchPreview();}
+  sketchMode=enabled;if(!enabled){sketchPoints=[];sketchClosed=false;clearSketchPreview();}
   controls.enabled=!enabled;
-  $('startSketch').classList.toggle('active',enabled);$('finishSketch').disabled=!enabled;$('cancelSketch').disabled=!enabled;
-  $('sketchStatus').textContent=enabled?'Đang vẽ: nhấp các điểm trên mặt mái':'Chưa bắt đầu sketch';
+  $('startSketch').classList.toggle('active',enabled);$('finishSketch').disabled=!enabled||sketchPoints.length<3;
+  $('cancelSketch').disabled=!enabled;
+  $('sketchStatus').textContent=enabled?'Đang vẽ · F8: '+(orthoEnabled?'BẬT':'TẮT')+' · bắt cạnh: '+(snapEnabled?'BẬT':'TẮT'):'Chưa bắt đầu sketch';
   renderer.domElement.style.cursor=enabled?'crosshair':'grab';
 }
-renderer.domElement.addEventListener('click',event=>{
-  if(!sketchMode)return;const p=roofPointFromPointer(event);
-  if(!p){$('sketchStatus').textContent='Hãy nhấp đúng vào bề mặt mái';return;}
-  sketchPoints.push(p);drawSketchPreview();$('sketchStatus').textContent='Đã chọn '+sketchPoints.length+' điểm · cần ít nhất 3 điểm';
+renderer.domElement.addEventListener('pointermove',event=>{
+  if(!sketchMode||sketchClosed||!sketchPoints.length)return;
+  lastSketchPointer=event;
 });
-$('startSketch').addEventListener('click',()=>{sketchPoints=[];drawSketchPreview();setSketchMode(true);});
+renderer.domElement.addEventListener('click',event=>{
+  if(!sketchMode||sketchClosed)return;
+  const p=roofPointFromPointer(event);
+  if(!p){$('sketchStatus').textContent='Hãy nhấp đúng vào bề mặt mái';return;}
+  if(p.close){
+    sketchClosed=true;drawSketchPreview();$('finishSketch').disabled=false;
+    $('sketchStatus').textContent='Đã đóng biên dạng tại điểm 1 · sẵn sàng Extrude';
+    return;
+  }
+  sketchPoints.push(p);drawSketchPreview();$('finishSketch').disabled=sketchPoints.length<3;
+  $('sketchStatus').textContent='Điểm '+sketchPoints.length+(p.snap?' · '+p.snap:'')+' · F8 '+(orthoEnabled?'BẬT':'TẮT')+' · '+(sketchPoints.length>=3?'Đưa chuột về điểm 1 để đóng biên dạng':'cần ít nhất 3 điểm');
+});
+window.addEventListener('keydown',event=>{
+  if(event.key==='F8'&&sketchMode){
+    event.preventDefault();orthoEnabled=!orthoEnabled;
+    $('sketchStatus').textContent='Ortho F8 '+(orthoEnabled?'ĐANG BẬT':'ĐANG TẮT')+' · bắt cạnh '+(snapEnabled?'BẬT':'TẮT');
+  }
+  if(event.key==='Escape'&&sketchMode)setSketchMode(false);
+});
+$('startSketch').addEventListener('click',()=>{sketchPoints=[];sketchClosed=false;orthoEnabled=false;drawSketchPreview();setSketchMode(true);});
 $('cancelSketch').addEventListener('click',()=>setSketchMode(false));
 $('finishSketch').addEventListener('click',()=>{
   if(sketchPoints.length<3){$('sketchStatus').textContent='Sketch cần ít nhất 3 điểm';return;}
   const height=Math.max(.1,Number($('extrudeHeight').value)||1);
   const name=$('sketchObjectName').value.trim()||'Đối tượng sketch';
-  siteObjects.push({id:Date.now()+Math.random(),kind:$('sketchObjectType').value,name,height,footprint:sketchPoints.map(p=>({...p}))});
+  siteObjects.push({id:Date.now()+Math.random(),kind:$('sketchObjectType').value,name,height,footprint:sketchPoints.map(p=>({x:p.x,y:p.y,z:p.z}))});
   setSketchMode(false);$('sketchObjectName').value='';buildModel();
 });
 renderer.domElement.addEventListener('contextmenu',event=>{if(sketchMode)event.preventDefault();});
