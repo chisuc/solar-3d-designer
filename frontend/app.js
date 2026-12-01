@@ -2,6 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.161.0/+esm';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/controls/OrbitControls.js/+esm';
 
 const $ = (id) => document.getElementById(id);
+const mm = (id, fallback=0) => (Number($(id)?.value) || fallback) / 1000;
 const viewport = $('viewport');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101a2a);
@@ -37,6 +38,7 @@ let roofType = 'gable';
 let photoUrls = [];
 let siteObjects = [];
 let sketchMode = false;
+let quickTumPlacement = false;
 let sketchPoints = [];
 let sketchClosed = false;
 let orthoEnabled = false;
@@ -148,7 +150,7 @@ function addPurlinRun(points, width, height, thickness, profile) {
 function buildPurlins(L, W, roofY, rise) {
   if (!$('purlinEnabled').checked) return { count: 0, length: 0 };
   const direction = $('purlinDirection').value;
-  const spacing = Math.max(0.2, Number($('purlinSpacing').value) || 1.2);
+  const spacing = Math.max(0.2, mm('purlinSpacing', 1200));
   const width = 0.03;       // 30 mm
   const height = 0.06;      // 60 mm
   const thickness = 0.0014; // 1.4 mm
@@ -214,6 +216,18 @@ function addExtrudedFootprint(item,L,W,H,rise) {
   const mesh=addMesh(geo,new THREE.MeshStandardMaterial({color:0xd29a58,roughness:.72,side:THREE.DoubleSide}));
   mesh.userData.siteObjectId=item.id;
 }
+function addParapet(L,W,roofY) {
+  if (roofType !== 'flat' || !$('parapetEnabled')?.checked) return;
+  const t = Math.max(0.05, mm('parapetThickness',100));
+  const h = Math.max(0.2, mm('parapetHeight',1000));
+  const y = roofY + 0.11 + h/2;
+  const mat = new THREE.MeshStandardMaterial({color:0xb8c4cf,roughness:0.86});
+  addMesh(new THREE.BoxGeometry(L+2*t,h,t),mat,0,y,-W/2);
+  addMesh(new THREE.BoxGeometry(L+2*t,h,t),mat,0,y,W/2);
+  addMesh(new THREE.BoxGeometry(t,h,Math.max(0.01,W-2*t)),mat,-L/2,y,0);
+  addMesh(new THREE.BoxGeometry(t,h,Math.max(0.01,W-2*t)),mat,L/2,y,0);
+}
+
 function addSiteObjects(L,W,H,rise) {
   for(const item of siteObjects){
     if(Array.isArray(item.footprint) && item.footprint.length>=3){addExtrudedFootprint(item,L,W,H,rise);continue;}
@@ -245,9 +259,9 @@ function renderSiteObjectList(){
 }
 function buildModel() {
   clearModel();
-  const L = Math.max(2, Number($('length').value) || 30);
-  const W = Math.max(2, Number($('width').value) || 15);
-  const H = Math.max(2, Number($('height').value) || 6);
+  const L = Math.max(2, mm('length', 30000));
+  const W = Math.max(2, mm('width', 15000));
+  const H = Math.max(2, mm('height', 6000));
   const pitch = Number($('pitch').value) || 0;
   const rad = THREE.MathUtils.degToRad(pitch);
   const halfL = L/2, halfW = W/2;
@@ -322,6 +336,7 @@ function buildModel() {
     modelGroup.add(new THREE.LineSegments(edgeGeo,new THREE.LineBasicMaterial({color:0x9ab4c9})));
   }
 
+  addParapet(L,W,roofY);
   addSiteObjects(L,W,H,rise);
   const purlinStats = buildPurlins(L, W, roofY, rise);
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
@@ -439,6 +454,18 @@ renderer.domElement.addEventListener('pointermove',event=>{
   lastSketchPointer=event;
 });
 renderer.domElement.addEventListener('click',event=>{
+  if(quickTumPlacement){
+    const p=roofPointFromPointer(event);
+    if(!p){$('quickTumStatus').textContent='Chọn đúng vị trí trên bề mặt mái';return;}
+    const sx=Math.max(0.2,mm('quickTumX',5000)), sz=Math.max(0.2,mm('quickTumZ',4000));
+    const height=mm('extrudeHeight',2800);
+    const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+    const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+    const footprint=[[-sx/2,-sz/2],[sx/2,-sz/2],[sx/2,sz/2],[-sx/2,sz/2]].map(([dx,dz])=>({x:p.x+dx,z:p.z+dz,y:roofHeightAt(p.x+dx,p.z+dz,L,W,roofType==='mono'?H:H+0.18,rise)}));
+    siteObjects.push({id:Date.now()+Math.random(),kind:'tum',name:'Mái tum',height,footprint});
+    quickTumPlacement=false;controls.enabled=true;renderer.domElement.style.cursor='grab';
+    $('quickTumStatus').textContent='Đã đặt tum '+Math.round(sx*1000)+' × '+Math.round(sz*1000)+' mm';buildModel();return;
+  }
   if(!sketchMode||sketchClosed)return;
   const p=roofPointFromPointer(event);
   if(!p){$('sketchStatus').textContent='Hãy nhấp đúng vào bề mặt mái';return;}
@@ -457,11 +484,17 @@ window.addEventListener('keydown',event=>{
   }
   if(event.key==='Escape'&&sketchMode)setSketchMode(false);
 });
+$('placeQuickTum')?.addEventListener('click',()=>{
+  quickTumPlacement=true;sketchMode=false;controls.enabled=false;renderer.domElement.style.cursor='crosshair';
+  $('quickTumStatus').textContent='Đang chờ vị trí: nhấp một điểm trên mái để đặt tum theo kích thước đã nhập';
+});
+$('parapetEnabled')?.addEventListener('change',buildModel);
+['parapetThickness','parapetHeight'].forEach(id=>$ (id)?.addEventListener('change',buildModel));
 $('startSketch').addEventListener('click',()=>{sketchPoints=[];sketchClosed=false;orthoEnabled=false;drawSketchPreview();setSketchMode(true);});
 $('cancelSketch').addEventListener('click',()=>setSketchMode(false));
 $('finishSketch').addEventListener('click',()=>{
   if(sketchPoints.length<3){$('sketchStatus').textContent='Sketch cần ít nhất 3 điểm';return;}
-  const height=Math.max(.1,Number($('extrudeHeight').value)||1);
+  const height=Math.max(.1,mm('extrudeHeight', 1000));
   const name=$('sketchObjectName').value.trim()||'Đối tượng sketch';
   siteObjects.push({id:Date.now()+Math.random(),kind:$('sketchObjectType').value,name,height,footprint:sketchPoints.map(p=>({x:p.x,y:p.y,z:p.z}))});
   setSketchMode(false);$('sketchObjectName').value='';buildModel();
@@ -478,7 +511,7 @@ new ResizeObserver(resize).observe(viewport);
 resize();
 
 $('resetBtn').addEventListener('click', buildModel);
-['length','width','height','pitch','projectName'].forEach(id => $(id).addEventListener('change', buildModel));
+['length','width','height','pitch','projectName','parapetThickness','parapetHeight'].forEach(id => $(id).addEventListener('change', buildModel));
 ['purlinEnabled','purlinDirection','purlinSpacing'].forEach(id => $(id).addEventListener('change', buildModel));
 $('addSiteObject')?.addEventListener('click',()=>{
   const kind=$('siteObjectType').value;
@@ -497,17 +530,17 @@ document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('c
   buildModel();
 }));
 $('topView').addEventListener('click', () => {
-  const L = Number($('length').value) || 30, W = Number($('width').value) || 15, H = Number($('height').value) || 6;
+  const L = mm('length', 30000), W = mm('width', 15000), H = mm('height', 6000);
   const d = Math.max(L, W) * 1.65;
   controls.target.set(0, H / 2, 0); camera.position.set(0, d, 0.01); controls.update();
 });
 $('frontView').addEventListener('click', () => {
-  const L = Number($('length').value) || 30, H = Number($('height').value) || 6;
+  const L = mm('length', 30000), H = mm('height', 6000);
   const d = Math.max(L, H) * 1.8;
   controls.target.set(0, H / 2, 0); camera.position.set(0, H / 2 + d * 0.12, d); controls.update();
 });
 $('isoView').addEventListener('click', () => {
-  const L = Number($('length').value) || 30, W = Number($('width').value) || 15, H = Number($('height').value) || 6;
+  const L = mm('length', 30000), W = mm('width', 15000), H = mm('height', 6000);
   fitCamera(L, W, H, Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value) || 0)) * (roofType === 'gable' || roofType === 'hip' ? W/2 : W));
 });
 $('gridToggle').addEventListener('click', () => {
@@ -526,7 +559,7 @@ $('photoInput').addEventListener('change', (event) => {
 function currentProject() {
   return {
     name: $('projectName').value,
-    dimensions: { length_m:Number($('length').value), width_m:Number($('width').value), wall_height_m:Number($('height').value) },
+    dimensions: { length_mm:Number($('length').value), width_mm:Number($('width').value), wall_height_mm:Number($('height').value) },
     roof: { type:roofType, pitch_deg:Number($('pitch').value) },
     site_objects: siteObjects.map(({id,...item})=>item),
     purlins: {
@@ -534,8 +567,10 @@ function currentProject() {
       direction:$('purlinDirection').value,
       profile:'Hộp',
       section_mm:'30x60x1.4',
-      spacing_m:Number($('purlinSpacing').value)
+      spacing_mm:Number($('purlinSpacing').value)
     },
+    parapet: { enabled:$('parapetEnabled').checked, thickness_mm:Number($('parapetThickness').value), height_mm:Number($('parapetHeight').value) },
+    units: 'mm',
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
 }
@@ -550,16 +585,19 @@ $('loadInput').addEventListener('change', async (event) => {
   try {
     const project = JSON.parse(await file.text());
     $('projectName').value = project.name || 'Công trình mới';
-    $('length').value = project.dimensions?.length_m ?? 30;
-    $('width').value = project.dimensions?.width_m ?? 15;
-    $('height').value = project.dimensions?.wall_height_m ?? 6;
+    $('length').value = project.dimensions?.length_mm ?? Math.round((project.dimensions?.length_m ?? 30)*1000);
+    $('width').value = project.dimensions?.width_mm ?? Math.round((project.dimensions?.width_m ?? 15)*1000);
+    $('height').value = project.dimensions?.wall_height_mm ?? Math.round((project.dimensions?.wall_height_m ?? 6)*1000);
     $('pitch').value = project.roof?.pitch_deg ?? 10;
     roofType = project.roof?.type || 'gable';
     siteObjects = Array.isArray(project.site_objects) ? project.site_objects.map((item,i)=>({...item,id:Date.now()+i})) : [];
     const p = project.purlins || {};
     $('purlinEnabled').checked = p.enabled ?? true;
     $('purlinDirection').value = p.direction || 'width';
-    $('purlinSpacing').value = p.spacing_m ?? 1.2;
+    $('purlinSpacing').value = p.spacing_mm ?? Math.round((p.spacing_m ?? 1.2)*1000);
+    $('parapetEnabled').checked = project.parapet?.enabled ?? false;
+    $('parapetThickness').value = project.parapet?.thickness_mm ?? 100;
+    $('parapetHeight').value = project.parapet?.height_mm ?? 1000;
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
   } catch { alert('Không đọc được file JSON dự án.'); }
