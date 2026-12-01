@@ -37,6 +37,11 @@ scene.add(modelGroup);
 let roofType = 'gable';
 let photoUrls = [];
 let siteObjects = [];
+let pvPanels = [];
+let selectedPvId = null;
+let pvMoveMode = false;
+const pvPanelMat = new THREE.MeshStandardMaterial({color:0x173d68,metalness:.35,roughness:.32});
+const pvSelectedMat = new THREE.MeshStandardMaterial({color:0x2ca9a0,metalness:.25,roughness:.3,emissive:0x123b35});
 let sketchMode = false;
 let quickTumPlacement = false;
 let sketchPoints = [];
@@ -216,6 +221,92 @@ function addExtrudedFootprint(item,L,W,H,rise) {
   const mesh=addMesh(geo,new THREE.MeshStandardMaterial({color:0xd29a58,roughness:.72,side:THREE.DoubleSide}));
   mesh.userData.siteObjectId=item.id;
 }
+function roofNormalAt(x,z,L,W,roofY,rise) {
+  const e=0.02;
+  const dx=(roofHeightAt(x+e,z,L,W,roofY,rise)-roofHeightAt(x-e,z,L,W,roofY,rise))/(2*e);
+  const dz=(roofHeightAt(x,z+e,L,W,roofY,rise)-roofHeightAt(x,z-e,L,W,roofY,rise))/(2*e);
+  return new THREE.Vector3(-dx,1,-dz).normalize();
+}
+function pointInsideObstacle(x,z,item) {
+  if(item.footprint?.length>=3){
+    let inside=false;const pts=item.footprint;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+      const a=pts[i],b=pts[j];
+      if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;
+    }
+    return inside;
+  }
+  return Math.abs(x-(item.x||0))<(item.width||0)/2 && Math.abs(z-(item.z||0))<(item.length||0)/2;
+}
+function pvCandidateValid(x,z,w,l,L,W,roofY,rise) {
+  const corners=[[-w/2,-l/2],[w/2,-l/2],[w/2,l/2],[-w/2,l/2]];
+  for(const [dx,dz] of corners){
+    const px=x+dx,pz=z+dz;
+    if(Math.abs(px)>L/2-0.12||Math.abs(pz)>W/2-0.12)return false;
+    if(roofType==='gable' && Math.sign(pz||z)!==Math.sign(z||1))return false;
+    if(roofType==='gable' && Math.abs(pz)<0.02)return false;
+    if(roofType==='hip'){
+      const ridgeHalf=Math.max(0,(L-W)/2),endDepth=Math.max(L/2-ridgeHalf,.001);
+      if(Math.abs(pz)/ (W/2) + Math.max(0,Math.abs(px)-ridgeHalf)/endDepth > 1.02)return false;
+    }
+  }
+  const samples=[[x,z],[x-w/2,z-l/2],[x+w/2,z-l/2],[x+w/2,z+l/2],[x-w/2,z+l/2]];
+  for(const item of siteObjects)for(const [sx,sz] of samples)if(pointInsideObstacle(sx,sz,item))return false;
+  return true;
+}
+function makePvPanel(panel) {
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+  const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+  const roofY=roofType==='mono'?H:H+.18;
+  const y=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.045;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(panel.width,.045,panel.length),panel.id===selectedPvId?pvSelectedMat:pvPanelMat);
+  mesh.position.set(panel.x,y,panel.z);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormalAt(panel.x,panel.z,L,W,roofY,rise));
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  mesh.userData.pvPanelId=panel.id;modelGroup.add(mesh);panel.mesh=mesh;
+}
+function refreshPvStats(){
+  $('pvPlacedCount').textContent=pvPanels.length.toLocaleString('vi-VN');
+  const area=pvPanels.reduce((sum,p)=>sum+p.width*p.length,0);
+  $('pvTotalArea').textContent=(area).toLocaleString('vi-VN',{maximumFractionDigits:2})+' m²';
+  $('pvEditStatus').textContent=selectedPvId==null?'Nhấp vào một tấm pin để chọn.':('Đã chọn tấm pin '+(pvPanels.findIndex(p=>p.id===selectedPvId)+1)+'. Bạn có thể di chuyển hoặc xóa.');
+  $('cancelMovePv').disabled=!pvMoveMode;
+}
+function placePvPanels(){
+  pvPanels.forEach(p=>p.mesh?.geometry?.dispose());pvPanels=[];selectedPvId=null;
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+  const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+  const roofY=roofType==='mono'?H:H+.18;
+  const panelL=mm('pvLength',2278),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
+  const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
+  const stepX=panelW+gap,stepZ=panelL+gap;
+  const candidates=[];
+  // Xếp theo từng hàng, bắt đầu từ mép mái và giữ khe hở đồng đều.
+  for(let z=-W/2+panelL/2+.15;z<=W/2-panelL/2-.1;z+=stepZ){
+    for(let x=-L/2+panelW/2+.15;x<=L/2-panelW/2-.1;x+=stepX){
+      if(roofType==='gable' && Math.abs(z)<panelL/2+.03)continue;
+      if(pvCandidateValid(x,z,panelW,panelL,L,W,roofY,rise))candidates.push({x,z,width:panelW,length:panelL,id:Date.now()+Math.random()});
+    }
+  }
+  for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
+  refreshPvStats();
+  if($('pvMode').value==='count'&&pvPanels.length<target) $('pvEditStatus').textContent='Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm với kích thước và khe hở hiện tại.';
+}
+function selectPvPanel(id){
+  selectedPvId=id;
+  pvPanels.forEach(p=>{if(p.mesh)p.mesh.material=p.id===id?pvSelectedMat:pvPanelMat;});
+  refreshPvStats();
+}
+function moveSelectedPv(x,z){
+  const p=pvPanels.find(item=>item.id===selectedPvId);if(!p)return;
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+  const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+  const roofY=roofType==='mono'?H:H+.18;
+  if(!pvCandidateValid(x,z,p.width,p.length,L,W,roofY,rise)){ $('pvEditStatus').textContent='Vị trí không hợp lệ hoặc bị vật cản / mép mái. Hãy chọn vị trí khác.';return false;}
+  p.x=x;p.z=z;p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise)+.045,z);
+  p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormalAt(x,z,L,W,roofY,rise));
+  pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';refreshPvStats();return true;
+}
 function addParapet(L,W,roofY) {
   if (roofType !== 'flat' || !$('parapetEnabled')?.checked) return;
   const t = Math.max(0.05, mm('parapetThickness',100));
@@ -338,6 +429,8 @@ function buildModel() {
 
   addParapet(L,W,roofY);
   addSiteObjects(L,W,H,rise);
+  // PV modules are rebuilt after roof and rooftop obstacles.
+  pvPanels.forEach(p=>makePvPanel(p));
   const purlinStats = buildPurlins(L, W, roofY, rise);
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
   $('purlinLength').textContent = Math.round(purlinStats.length*1000).toLocaleString('vi-VN') + ' mm';
@@ -360,6 +453,7 @@ function buildModel() {
   $('modelStatus').textContent = ' · ' + $('roofSummary').textContent;
   $('objectTitle').textContent = $('projectName').value || 'Khối nhà';
   renderSiteObjectList();
+  refreshPvStats();
   fitCamera(L, W, H, roofType === 'flat' ? 0 : rise);
 }
 
@@ -454,6 +548,18 @@ renderer.domElement.addEventListener('pointermove',event=>{
   lastSketchPointer=event;
 });
 renderer.domElement.addEventListener('click',event=>{
+  if(pvMoveMode){
+    const p=roofPointFromPointer(event);
+    if(p)moveSelectedPv(p.x,p.z);
+    return;
+  }
+  if(!sketchMode&&!quickTumPlacement){
+    const rect=renderer.domElement.getBoundingClientRect();
+    pointerNdc.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+    raycaster.setFromCamera(pointerNdc,camera);
+    const pvHits=raycaster.intersectObjects(pvPanels.map(p=>p.mesh).filter(Boolean),false);
+    if(pvHits.length){selectPvPanel(pvHits[0].object.userData.pvPanelId);return;}
+  }
   if(quickTumPlacement){
     const p=roofPointFromPointer(event);
     if(!p){$('quickTumStatus').textContent='Chọn đúng vị trí trên bề mặt mái';return;}
@@ -511,6 +617,21 @@ new ResizeObserver(resize).observe(viewport);
 resize();
 
 $('resetBtn').addEventListener('click', buildModel);
+$('pvMode').addEventListener('change',()=>{$('pvCountField').hidden=$('pvMode').value!=='count';});
+$('generatePv').addEventListener('click',()=>{buildModel();placePvPanels();});
+$('clearPv').addEventListener('click',()=>{pvPanels=[];selectedPvId=null;buildModel();refreshPvStats();});
+$('movePv').addEventListener('click',()=>{
+  if(selectedPvId==null){$('pvEditStatus').textContent='Bạn cần nhấp chọn một tấm pin trước.';return;}
+  pvMoveMode=true;controls.enabled=false;renderer.domElement.style.cursor='crosshair';
+  $('pvEditStatus').textContent='Đang di chuyển: nhấp vị trí mới trên mái. Tấm pin sẽ giữ nguyên kích thước.';
+  refreshPvStats();
+});
+$('cancelMovePv').addEventListener('click',()=>{pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';refreshPvStats();});
+$('deletePv').addEventListener('click',()=>{
+  if(selectedPvId==null){$('pvEditStatus').textContent='Bạn cần nhấp chọn một tấm pin trước.';return;}
+  pvPanels=pvPanels.filter(p=>p.id!==selectedPvId);selectedPvId=null;buildModel();
+});
+
 ['length','width','height','pitch','projectName','parapetThickness','parapetHeight'].forEach(id => $(id).addEventListener('change', buildModel));
 ['purlinEnabled','purlinDirection','purlinSpacing'].forEach(id => $(id).addEventListener('change', buildModel));
 $('addSiteObject')?.addEventListener('click',()=>{
@@ -579,6 +700,7 @@ function currentProject() {
       spacing_mm:Number($('purlinSpacing').value)
     },
     parapet: { enabled:$('parapetEnabled').checked, thickness_mm:Number($('parapetThickness').value), height_mm:Number($('parapetHeight').value) },
+    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_mm:Number($('pvGap').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000)})) },
     units: 'mm',
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
@@ -615,8 +737,16 @@ $('loadInput').addEventListener('change', async (event) => {
     $('parapetEnabled').checked = project.parapet?.enabled ?? false;
     $('parapetThickness').value = project.parapet?.thickness_mm ?? 100;
     $('parapetHeight').value = project.parapet?.height_mm ?? 1000;
+    const pv=project.pv||{};
+    $('pvMode').value=pv.mode||'max';$('pvCount').value=pv.requested_count||100;
+    $('pvCountField').hidden=$('pvMode').value!=='count';
+    $('pvLength').value=pv.panel_length_mm||2278;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGap').value=pv.gap_mm??20;
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
+    if(Array.isArray(pv.panels)&&pv.panels.length){
+      pvPanels=pv.panels.map((p,i)=>({id:Date.now()+i,x:p.x_mm/1000,z:p.z_mm/1000,length:(p.length_mm||Number($('pvLength').value))/1000,width:(p.width_mm||Number($('pvWidth').value))/1000}));
+      buildModel();
+    }
   } catch { alert('Không đọc được file JSON dự án.'); }
 });
 
