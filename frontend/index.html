@@ -48,23 +48,9 @@
           <option value="length">Song song chiều dài nhà</option>
         </select>
       </label>
-      <label class="field">Tiết diện
-        <select id="purlinProfile">
-          <option value="Hộp" selected>Thép hộp</option>
-          <option value="C">Thép C (mô phỏng)</option>
-          <option value="Z">Thép Z (mô phỏng)</option>
-        </select>
-      </label>
-      <div class="two-col">
-        <label class="field">Khoảng cách (m)<input id="purlinSpacing" type="number" min="0.2" max="5" step="0.05" value="1.2"></label>
-        <label class="field">Rộng tiết diện (m)<input id="purlinWidth" type="number" min="0.02" max="0.5" step="0.005" value="0.08"></label>
-      </div>
-      <div class="two-col">
-        <label class="field">Cao tiết diện (m)<input id="purlinHeight" type="number" min="0.02" max="0.5" step="0.005" value="0.12"></label>
-        <label class="field">Dày vật liệu (m)<input id="purlinThickness" type="number" min="0.001" max="0.03" step="0.001" value="0.003"></label>
-      </div>
-      <label class="field">Hạ thấp dưới mái (m)<input id="purlinOffset" type="number" min="0" max="1" step="0.01" value="0.12"></label>
-      <div class="hint">Mặc định xà gồ chạy song song chiều rộng nhà, cách nhau 1,2 m. Tiết diện hiển thị là mô phỏng hình học, chưa dùng để kiểm tra chịu lực.</div>
+      <div class="section-spec"><span>Tiết diện mặc định</span><strong>Thép hộp 30 × 60 × 1,4 mm</strong></div>
+      <label class="field">Khoảng cách xà gồ (m)<input id="purlinSpacing" type="number" min="0.2" max="5" step="0.05" value="1.2"></label>
+      <div class="hint">Tiết diện cố định 30 × 60 × 1,4 mm. Bạn chỉ cần thay đổi hướng và khoảng cách bố trí xà gồ. Mô hình chưa dùng để kiểm tra chịu lực.</div>
       <div class="section-label">THỐNG KÊ XÀ GỒ</div>
       <div class="stat-row"><span>Số đường xà gồ</span><strong id="purlinCount">0</strong></div>
       <div class="stat-row"><span>Tổng chiều dài</span><strong id="purlinLength">0 m</strong></div>
