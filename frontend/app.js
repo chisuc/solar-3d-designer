@@ -35,6 +35,8 @@ const modelGroup = new THREE.Group();
 scene.add(modelGroup);
 let roofType = 'gable';
 let photoUrls = [];
+let siteObjects = [];
+const objectMat = new THREE.MeshStandardMaterial({ color: 0xd29a58, roughness: 0.72 });
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82 });
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x278d78, roughness: 0.65, side: THREE.DoubleSide });
@@ -164,6 +166,53 @@ function buildPurlins(L, W, roofY, rise) {
   return { count: positions.length, length: totalLength };
 }
 
+function addMonoBuilding(L, W, H, rise) {
+  const x=L/2, z=W/2;
+  const v=[
+    -x,0,-z, x,0,-z, x,0,z, -x,0,z,
+    -x,H,-z, x,H,-z, x,H+rise,z, -x,H+rise,z
+  ];
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  g.setIndex([
+    0,2,1, 0,3,2,
+    0,1,5, 0,5,4,
+    1,2,6, 1,6,5,
+    2,3,7, 2,7,6,
+    3,0,4, 3,4,7,
+    4,5,6, 4,6,7
+  ]);
+  g.computeVertexNormals();
+  addMesh(g,wallMat);
+}
+function addSiteObjects(L,W,H,rise) {
+  for(const item of siteObjects){
+    const x=THREE.MathUtils.clamp(item.x,-L/2+item.width/2,L/2-item.width/2);
+    const z=THREE.MathUtils.clamp(item.z,-W/2+item.length/2,W/2-item.length/2);
+    const base=roofHeightAt(x,z,L,W,H,rise);
+    const body=addMesh(new THREE.BoxGeometry(item.width,item.height,item.length),objectMat,x,base+item.height/2,z);
+    body.userData.siteObjectId=item.id;
+    if(item.kind==='tum'){
+      const cap=addMesh(new THREE.BoxGeometry(item.width+0.12,0.12,item.length+0.12),trimMat,x,base+item.height+0.06,z);
+      cap.userData.siteObjectId=item.id;
+    }
+  }
+}
+function renderSiteObjectList(){
+  const list=$('siteObjectList');
+  if(!list) return;
+  list.innerHTML='';
+  siteObjects.forEach(item=>{
+    const row=document.createElement('div');
+    row.className='object-list-row';
+    const label=document.createElement('span');
+    label.textContent=item.name+' · '+item.width+'×'+item.length+'×'+item.height+' m';
+    const remove=document.createElement('button');
+    remove.type='button'; remove.textContent='X'; remove.title='Xóa vật cản';
+    remove.addEventListener('click',()=>{siteObjects=siteObjects.filter(x=>x.id!==item.id);renderSiteObjectList();buildModel();});
+    row.append(label,remove); list.appendChild(row);
+  });
+}
 function buildModel() {
   clearModel();
   const L = Math.max(2, Number($('length').value) || 30);
@@ -215,7 +264,7 @@ function buildModel() {
   line.position.y = roofY + (roofType === 'flat' ? 0.12 : 0.01);
   modelGroup.add(line);
 
-  const purlinStats = buildPurlins(L, W, roofY, rise);
+  addSiteObjects(L,W,H,rise);\n  const purlinStats = buildPurlins(L, W, roofY, rise);
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
   $('purlinLength').textContent = purlinStats.length.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' m';
   $('floorArea').textContent = (L*W).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
@@ -236,7 +285,7 @@ function buildModel() {
   $('pitchValue').textContent = pitch + '°';
   $('modelStatus').textContent = ' · ' + $('roofSummary').textContent;
   $('objectTitle').textContent = $('projectName').value || 'Khối nhà';
-  fitCamera(L, W, H, roofType === 'flat' ? 0 : rise);
+  renderSiteObjectList();\n  fitCamera(L, W, H, roofType === 'flat' ? 0 : rise);
 }
 
 function resize() {
@@ -251,7 +300,7 @@ resize();
 
 $('resetBtn').addEventListener('click', buildModel);
 ['length','width','height','pitch','projectName'].forEach(id => $(id).addEventListener('change', buildModel));
-['purlinEnabled','purlinDirection','purlinProfile','purlinSpacing','purlinWidth','purlinHeight','purlinThickness','purlinOffset'].forEach(id => $(id).addEventListener('change', buildModel));
+['purlinEnabled','purlinDirection','purlinProfile','purlinSpacing','purlinWidth','purlinHeight','purlinThickness','purlinOffset'].forEach(id => $(id).addEventListener('change', buildModel));\n$('addSiteObject').addEventListener('click',()=>{\n  const kind=$('siteObjectType').value;\n  const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');\n  const width=Math.max(0.2,Number($('siteObjectWidth').value)||2);\n  const length=Math.max(0.2,Number($('siteObjectLength').value)||2);\n  const height=Math.max(0.1,Number($('siteObjectHeight').value)||1);\n  const x=Number($('siteObjectX').value)||0, z=Number($('siteObjectZ').value)||0;\n  siteObjects.push({id:Date.now()+Math.random(),kind,name,width,length,height,x,z});\n  $('siteObjectName').value=''; renderSiteObjectList(); buildModel();\n});
 $('pitch').addEventListener('input', buildModel);
 document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('click', () => {
   roofType = btn.dataset.roof;
@@ -290,7 +339,7 @@ function currentProject() {
     name: $('projectName').value,
     dimensions: { length_m:Number($('length').value), width_m:Number($('width').value), wall_height_m:Number($('height').value) },
     roof: { type:roofType, pitch_deg:Number($('pitch').value) },
-    purlins: {
+    site_objects: siteObjects.map(({id,...item})=>item),\n    purlins: {
       enabled:$('purlinEnabled').checked,
       direction:$('purlinDirection').value,
       profile:$('purlinProfile').value,
@@ -319,7 +368,7 @@ $('loadInput').addEventListener('change', async (event) => {
     $('height').value = project.dimensions?.wall_height_m ?? 6;
     $('pitch').value = project.roof?.pitch_deg ?? 10;
     roofType = project.roof?.type || 'gable';
-    const p = project.purlins || {};
+    siteObjects = Array.isArray(project.site_objects) ? project.site_objects.map((item,i)=>({...item,id:Date.now()+i})) : [];\n    const p = project.purlins || {};
     $('purlinEnabled').checked = p.enabled ?? true;
     $('purlinDirection').value = p.direction || 'width';
     $('purlinProfile').value = p.profile || 'Hộp';
