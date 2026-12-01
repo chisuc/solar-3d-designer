@@ -138,11 +138,11 @@ function buildPurlins(L, W, roofY, rise) {
   if (!$('purlinEnabled').checked) return { count: 0, length: 0 };
   const direction = $('purlinDirection').value;
   const spacing = Math.max(0.2, Number($('purlinSpacing').value) || 1.2);
-  const width = Math.max(0.02, Number($('purlinWidth').value) || 0.08);
-  const height = Math.max(0.02, Number($('purlinHeight').value) || 0.12);
-  const thickness = Math.max(0.001, Number($('purlinThickness').value) || 0.003);
-  const offset = Math.max(0, Number($('purlinOffset').value) || 0.12);
-  const profile = $('purlinProfile').value;
+  const width = 0.03;       // 30 mm
+  const height = 0.06;      // 60 mm
+  const thickness = 0.0014; // 1.4 mm
+  const offset = 0.03;       // 30 mm below roof surface
+  const profile = 'Hộp';
   const halfL = L/2, halfW = W/2;
   const span = direction === 'width' ? L : W;
   const run = direction === 'width' ? W : L;
@@ -300,7 +300,7 @@ resize();
 
 $('resetBtn').addEventListener('click', buildModel);
 ['length','width','height','pitch','projectName'].forEach(id => $(id).addEventListener('change', buildModel));
-['purlinEnabled','purlinDirection','purlinProfile','purlinSpacing','purlinWidth','purlinHeight','purlinThickness','purlinOffset'].forEach(id => $(id).addEventListener('change', buildModel));\n$('addSiteObject').addEventListener('click',()=>{\n  const kind=$('siteObjectType').value;\n  const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');\n  const width=Math.max(0.2,Number($('siteObjectWidth').value)||2);\n  const length=Math.max(0.2,Number($('siteObjectLength').value)||2);\n  const height=Math.max(0.1,Number($('siteObjectHeight').value)||1);\n  const x=Number($('siteObjectX').value)||0, z=Number($('siteObjectZ').value)||0;\n  siteObjects.push({id:Date.now()+Math.random(),kind,name,width,length,height,x,z});\n  $('siteObjectName').value=''; renderSiteObjectList(); buildModel();\n});
+['purlinEnabled','purlinDirection','purlinSpacing'].forEach(id => $(id).addEventListener('change', buildModel));\n$('addSiteObject').addEventListener('click',()=>{\n  const kind=$('siteObjectType').value;\n  const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');\n  const width=Math.max(0.2,Number($('siteObjectWidth').value)||2);\n  const length=Math.max(0.2,Number($('siteObjectLength').value)||2);\n  const height=Math.max(0.1,Number($('siteObjectHeight').value)||1);\n  const x=Number($('siteObjectX').value)||0, z=Number($('siteObjectZ').value)||0;\n  siteObjects.push({id:Date.now()+Math.random(),kind,name,width,length,height,x,z});\n  $('siteObjectName').value=''; renderSiteObjectList(); buildModel();\n});
 $('pitch').addEventListener('input', buildModel);
 document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('click', () => {
   roofType = btn.dataset.roof;
@@ -342,12 +342,9 @@ function currentProject() {
     site_objects: siteObjects.map(({id,...item})=>item),\n    purlins: {
       enabled:$('purlinEnabled').checked,
       direction:$('purlinDirection').value,
-      profile:$('purlinProfile').value,
-      spacing_m:Number($('purlinSpacing').value),
-      width_m:Number($('purlinWidth').value),
-      height_m:Number($('purlinHeight').value),
-      thickness_m:Number($('purlinThickness').value),
-      offset_m:Number($('purlinOffset').value)
+      profile:'Hộp',
+      section_mm:'30x60x1.4',
+      spacing_m:Number($('purlinSpacing').value)
     },
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
@@ -371,12 +368,7 @@ $('loadInput').addEventListener('change', async (event) => {
     siteObjects = Array.isArray(project.site_objects) ? project.site_objects.map((item,i)=>({...item,id:Date.now()+i})) : [];\n    const p = project.purlins || {};
     $('purlinEnabled').checked = p.enabled ?? true;
     $('purlinDirection').value = p.direction || 'width';
-    $('purlinProfile').value = p.profile || 'Hộp';
     $('purlinSpacing').value = p.spacing_m ?? 1.2;
-    $('purlinWidth').value = p.width_m ?? 0.08;
-    $('purlinHeight').value = p.height_m ?? 0.12;
-    $('purlinThickness').value = p.thickness_m ?? 0.003;
-    $('purlinOffset').value = p.offset_m ?? 0.12;
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
   } catch { alert('Không đọc được file JSON dự án.'); }
