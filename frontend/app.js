@@ -264,7 +264,8 @@ function buildModel() {
   line.position.y = roofY + (roofType === 'flat' ? 0.12 : 0.01);
   modelGroup.add(line);
 
-  addSiteObjects(L,W,H,rise);\n  const purlinStats = buildPurlins(L, W, roofY, rise);
+  addSiteObjects(L,W,H,rise);
+  const purlinStats = buildPurlins(L, W, roofY, rise);
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
   $('purlinLength').textContent = purlinStats.length.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' m';
   $('floorArea').textContent = (L*W).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
