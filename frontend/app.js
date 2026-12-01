@@ -252,6 +252,10 @@ function pvCandidateValid(x,z,w,l,L,W,roofY,rise) {
   }
   const samples=[[x,z],[x-w/2,z-l/2],[x+w/2,z-l/2],[x+w/2,z+l/2],[x-w/2,z+l/2]];
   for(const item of siteObjects)for(const [sx,sz] of samples)if(pointInsideObstacle(sx,sz,item))return false;
+  for(const other of pvPanels){
+    if(other.id===selectedPvId)continue;
+    if(Math.abs(x-other.x)<(w+other.width)/2 && Math.abs(z-other.z)<(l+other.length)/2)return false;
+  }
   return true;
 }
 function makePvPanel(panel) {
@@ -273,7 +277,8 @@ function refreshPvStats(){
   $('cancelMovePv').disabled=!pvMoveMode;
 }
 function placePvPanels(){
-  pvPanels.forEach(p=>p.mesh?.geometry?.dispose());pvPanels=[];selectedPvId=null;
+  pvPanels.forEach(p=>{if(p.mesh){modelGroup.remove(p.mesh);p.mesh.geometry?.dispose();}});
+  pvPanels=[];selectedPvId=null;
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
