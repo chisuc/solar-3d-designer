@@ -221,7 +221,7 @@ function addParapet(L,W,roofY) {
   const t = Math.max(0.05, mm('parapetThickness',100));
   const h = Math.max(0.2, mm('parapetHeight',1000));
   const y = roofY + 0.11 + h/2;
-  const mat = new THREE.MeshStandardMaterial({color:0xb8c4cf,roughness:0.86});
+  const mat = wallMat;
   addMesh(new THREE.BoxGeometry(L+2*t,h,t),mat,0,y,-W/2);
   addMesh(new THREE.BoxGeometry(L+2*t,h,t),mat,0,y,W/2);
   addMesh(new THREE.BoxGeometry(t,h,Math.max(0.01,W-2*t)),mat,-L/2,y,0);
@@ -250,7 +250,7 @@ function renderSiteObjectList(){
     const row=document.createElement('div');
     row.className='object-list-row';
     const label=document.createElement('span');
-    label.textContent=item.name+' · cao '+item.height+' m'+(item.footprint?' · sketch':' · khối hộp');
+    label.textContent=item.name+' · cao '+Math.round(item.height*1000)+' mm'+(item.footprint?' · sketch':' · khối hộp');
     const remove=document.createElement('button');
     remove.type='button'; remove.textContent='X'; remove.title='Xóa vật cản';
     remove.addEventListener('click',()=>{siteObjects=siteObjects.filter(x=>x.id!==item.id);renderSiteObjectList();buildModel();});
@@ -340,7 +340,7 @@ function buildModel() {
   addSiteObjects(L,W,H,rise);
   const purlinStats = buildPurlins(L, W, roofY, rise);
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
-  $('purlinLength').textContent = purlinStats.length.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' m';
+  $('purlinLength').textContent = Math.round(purlinStats.length*1000).toLocaleString('vi-VN') + ' mm';
   $('floorArea').textContent = (L*W).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
   let roofArea = L*W;
   if (roofType === 'gable') roofArea = 2 * L * Math.sqrt(halfW**2 + rise**2);
@@ -561,7 +561,16 @@ function currentProject() {
     name: $('projectName').value,
     dimensions: { length_mm:Number($('length').value), width_mm:Number($('width').value), wall_height_mm:Number($('height').value) },
     roof: { type:roofType, pitch_deg:Number($('pitch').value) },
-    site_objects: siteObjects.map(({id,...item})=>item),
+    site_objects: siteObjects.map(({id,...item})=>({
+      ...item,
+      height_mm:Math.round((item.height||0)*1000),
+      width_mm:item.width==null?undefined:Math.round(item.width*1000),
+      length_mm:item.length==null?undefined:Math.round(item.length*1000),
+      x_mm:item.x==null?undefined:Math.round(item.x*1000),
+      z_mm:item.z==null?undefined:Math.round(item.z*1000),
+      footprint_mm:item.footprint?.map(p=>({x_mm:Math.round(p.x*1000),y_mm:Math.round(p.y*1000),z_mm:Math.round(p.z*1000)})),
+      height:undefined,width:undefined,length:undefined,x:undefined,z:undefined,footprint:undefined
+    })),
     purlins: {
       enabled:$('purlinEnabled').checked,
       direction:$('purlinDirection').value,
@@ -590,7 +599,15 @@ $('loadInput').addEventListener('change', async (event) => {
     $('height').value = project.dimensions?.wall_height_mm ?? Math.round((project.dimensions?.wall_height_m ?? 6)*1000);
     $('pitch').value = project.roof?.pitch_deg ?? 10;
     roofType = project.roof?.type || 'gable';
-    siteObjects = Array.isArray(project.site_objects) ? project.site_objects.map((item,i)=>({...item,id:Date.now()+i})) : [];
+    siteObjects = Array.isArray(project.site_objects) ? project.site_objects.map((item,i)=>({
+      ...item,id:Date.now()+i,
+      height:item.height_mm!=null?item.height_mm/1000:(item.height||0),
+      width:item.width_mm!=null?item.width_mm/1000:item.width,
+      length:item.length_mm!=null?item.length_mm/1000:item.length,
+      x:item.x_mm!=null?item.x_mm/1000:item.x,
+      z:item.z_mm!=null?item.z_mm/1000:item.z,
+      footprint:item.footprint_mm?.map(p=>({x:p.x_mm/1000,y:p.y_mm/1000,z:p.z_mm/1000})) || item.footprint
+    })) : [];
     const p = project.purlins || {};
     $('purlinEnabled').checked = p.enabled ?? true;
     $('purlinDirection').value = p.direction || 'width';
