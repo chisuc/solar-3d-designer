@@ -58,6 +58,8 @@ const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.8
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x278d78, roughness: 0.65, side: THREE.DoubleSide });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x52657a, roughness: 0.8 });
 const purlinMat = new THREE.MeshStandardMaterial({ color: 0x9aa9b8, metalness: 0.62, roughness: 0.38 });
+const pvRailMat = new THREE.MeshStandardMaterial({color:0x8fa6b8,metalness:.78,roughness:.28});
+const pvBracketMat = new THREE.MeshStandardMaterial({color:0xd7a85d,metalness:.65,roughness:.32});
 
 function addMesh(geometry, material, x=0, y=0, z=0) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -84,7 +86,7 @@ function clearModel() {
     const obj = modelGroup.children[0];
     modelGroup.remove(obj);
     obj.geometry?.dispose();
-    if (obj.material && ![wallMat,roofMat,trimMat,purlinMat,objectMat,pvPanelMat,pvSelectedMat].includes(obj.material)) {
+    if (obj.material && ![wallMat,roofMat,trimMat,purlinMat,objectMat,pvPanelMat,pvSelectedMat,pvRailMat,pvBracketMat].includes(obj.material)) {
       if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
       else obj.material.dispose();
     }
@@ -238,25 +240,34 @@ function pointInsideObstacle(x,z,item) {
   }
   return Math.abs(x-(item.x||0))<(item.width||0)/2 && Math.abs(z-(item.z||0))<(item.length||0)/2;
 }
-function pvCandidateValid(x,z,w,l,L,W,roofY,rise) {
-  const corners=[[-w/2,-l/2],[w/2,-l/2],[w/2,l/2],[-w/2,l/2]];
+function pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise) {
+  const corners=[[-spanX/2,-spanZ/2],[spanX/2,-spanZ/2],[spanX/2,spanZ/2],[-spanX/2,spanZ/2]];
   for(const [dx,dz] of corners){
     const px=x+dx,pz=z+dz;
     if(Math.abs(px)>L/2-0.12||Math.abs(pz)>W/2-0.12)return false;
-    if(roofType==='gable' && Math.sign(pz||z)!==Math.sign(z||1))return false;
-    if(roofType==='gable' && Math.abs(pz)<0.02)return false;
+    if(roofType==='gable' && (Math.abs(pz)<0.025 || Math.sign(pz)!==Math.sign(z||1)))return false;
     if(roofType==='hip'){
       const ridgeHalf=Math.max(0,(L-W)/2),endDepth=Math.max(L/2-ridgeHalf,.001);
-      if(Math.abs(pz)/ (W/2) + Math.max(0,Math.abs(px)-ridgeHalf)/endDepth > 1.02)return false;
+      if(Math.abs(pz)/(W/2)+Math.max(0,Math.abs(px)-ridgeHalf)/endDepth>1.0)return false;
     }
   }
-  const samples=[[x,z],[x-w/2,z-l/2],[x+w/2,z-l/2],[x+w/2,z+l/2],[x-w/2,z+l/2]];
+  const samples=[[x,z],[x-spanX/2,z-spanZ/2],[x+spanX/2,z-spanZ/2],[x+spanX/2,z+spanZ/2],[x-spanX/2,z+spanZ/2]];
   for(const item of siteObjects)for(const [sx,sz] of samples)if(pointInsideObstacle(sx,sz,item))return false;
   for(const other of pvPanels){
     if(other.id===selectedPvId)continue;
-    if(Math.abs(x-other.x)<(w+other.width)/2 && Math.abs(z-other.z)<(l+other.length)/2)return false;
+    const ox=other.spanX??(other.rotated?other.length:other.width),oz=other.spanZ??(other.rotated?other.width:other.length);
+    if(Math.abs(x-other.x)<(spanX+ox)/2-0.001 && Math.abs(z-other.z)<(spanZ+oz)/2-0.001)return false;
   }
   return true;
+}
+function panelQuaternion(panel,x=panel.x,z=panel.z){
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+  const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+  const roofY=roofType==='mono'?H:H+.18;
+  const normal=roofNormalAt(x,z,L,W,roofY,rise);
+  const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
+  if(panel.rotated)q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2));
+  return q;
 }
 function makePvPanel(panel) {
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
@@ -264,38 +275,73 @@ function makePvPanel(panel) {
   const roofY=roofType==='mono'?H:H+.18;
   const y=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.045;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(panel.width,.045,panel.length),panel.id===selectedPvId?pvSelectedMat:pvPanelMat);
-  mesh.position.set(panel.x,y,panel.z);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormalAt(panel.x,panel.z,L,W,roofY,rise));
-  mesh.castShadow=true;mesh.receiveShadow=true;
-  mesh.userData.pvPanelId=panel.id;modelGroup.add(mesh);panel.mesh=mesh;
+  mesh.position.set(panel.x,y,panel.z);mesh.quaternion.copy(panelQuaternion(panel));
+  mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.pvPanelId=panel.id;
+  modelGroup.add(mesh);panel.mesh=mesh;
+}
+function buildPvMounting(){
+  const mode=$('pvMounting')?.value||'zrail',bracketStep=mm('pvBracketSpacing',1200);
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
+  const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
+  const roofY=roofType==='mono'?H:H+.18;
+  for(const panel of pvPanels){
+    const group=new THREE.Group(),railOffset=panel.width*.27;
+    for(const side of [-1,1]){
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,panel.length+.08),pvRailMat);
+      rail.position.set(side*railOffset,-.065,0);group.add(rail);
+      if(mode==='zrail'){
+        const count=Math.max(2,Math.floor(panel.length/Math.max(.3,bracketStep))+1);
+        for(let i=0;i<count;i++){
+          const z=-panel.length/2+.12+(panel.length-.24)*(count===1?0:i/(count-1));
+          const foot=new THREE.Mesh(new THREE.BoxGeometry(.15,.025,.12),pvBracketMat);
+          foot.position.set(side*railOffset,-.19,z);group.add(foot);
+          const web=new THREE.Mesh(new THREE.BoxGeometry(.035,.12,.10),pvBracketMat);
+          web.position.set(side*railOffset,-.12,z);group.add(web);
+          const head=new THREE.Mesh(new THREE.BoxGeometry(.10,.025,.10),pvBracketMat);
+          head.position.set(side*railOffset,-.055,z);group.add(head);
+        }
+      }
+    }
+    group.position.set(panel.x,roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.045,panel.z);
+    group.quaternion.copy(panelQuaternion(panel));
+    group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    modelGroup.add(group);
+  }
 }
 function refreshPvStats(){
   $('pvPlacedCount').textContent=pvPanels.length.toLocaleString('vi-VN');
   const area=pvPanels.reduce((sum,p)=>sum+p.width*p.length,0);
-  $('pvTotalArea').textContent=(area).toLocaleString('vi-VN',{maximumFractionDigits:2})+' m²';
+  $('pvTotalArea').textContent=area.toLocaleString('vi-VN',{maximumFractionDigits:2})+' m²';
   $('pvEditStatus').textContent=selectedPvId==null?'Nhấp vào một tấm pin để chọn.':('Đã chọn tấm pin '+(pvPanels.findIndex(p=>p.id===selectedPvId)+1)+'. Bạn có thể di chuyển hoặc xóa.');
   $('cancelMovePv').disabled=!pvMoveMode;
+}
+function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gap){
+  const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL,edge=.15;
+  const cols=Math.max(0,Math.floor((L-2*edge+gap)/(spanX+gap))),rows=Math.max(0,Math.floor((W-2*edge+gap)/(spanZ+gap)));
+  if(!cols||!rows)return [];
+  const usedX=cols*spanX+(cols-1)*gap,usedZ=rows*spanZ+(rows-1)*gap;
+  const startX=-usedX/2+spanX/2,startZ=-usedZ/2+spanZ/2,result=[];
+  for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
+    const x=startX+col*(spanX+gap),z=startZ+r*(spanZ+gap);
+    if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
+  }
+  return result;
 }
 function placePvPanels(){
   pvPanels.forEach(p=>{if(p.mesh){modelGroup.remove(p.mesh);p.mesh.geometry?.dispose();}});
   pvPanels=[];selectedPvId=null;
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
-  const roofY=roofType==='mono'?H:H+.18;
-  const panelL=mm('pvLength',2278),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
+  const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2278),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
   const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
-  const stepX=panelW+gap,stepZ=panelL+gap;
-  const candidates=[];
-  // Xếp theo từng hàng, bắt đầu từ mép mái và giữ khe hở đồng đều.
-  for(let z=-W/2+panelL/2+.15;z<=W/2-panelL/2-.1;z+=stepZ){
-    for(let x=-L/2+panelW/2+.15;x<=L/2-panelW/2-.1;x+=stepX){
-      if(roofType==='gable' && Math.abs(z)<panelL/2+.03)continue;
-      if(pvCandidateValid(x,z,panelW,panelL,L,W,roofY,rise))candidates.push({x,z,width:panelW,length:panelL,id:Date.now()+Math.random()});
-    }
-  }
+  const normal=generatePvCandidates(false,L,W,roofY,rise,panelL,panelW,gap),rotated=generatePvCandidates(true,L,W,roofY,rise,panelL,panelW,gap);
+  const candidates=rotated.length>normal.length?rotated:normal;
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
-  refreshPvStats();
-  if($('pvMode').value==='count'&&pvPanels.length<target) $('pvEditStatus').textContent='Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm với kích thước và khe hở hiện tại.';
+  buildPvMounting();refreshPvStats();
+  const orientation=candidates===rotated?'Ngang (xoay 90°)':'Dọc (mặc định)';
+  $('pvEditStatus').textContent=$('pvMode').value==='count'&&pvPanels.length<target
+    ?'Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm ở cả hai hướng. Hướng chọn: '+orientation+'.'
+    :'Đã so sánh hai hướng đặt pin và chọn phương án '+orientation+' có số lượng tối đa.';
 }
 function selectPvPanel(id){
   selectedPvId=id;
@@ -307,9 +353,8 @@ function moveSelectedPv(x,z){
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
-  if(!pvCandidateValid(x,z,p.width,p.length,L,W,roofY,rise)){ $('pvEditStatus').textContent='Vị trí không hợp lệ hoặc bị vật cản / mép mái. Hãy chọn vị trí khác.';return false;}
-  p.x=x;p.z=z;p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise)+.045,z);
-  p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormalAt(x,z,L,W,roofY,rise));
+  if(!pvCandidateValid(x,z,p.spanX??(p.rotated?p.length:p.width),p.spanZ??(p.rotated?p.width:p.length),L,W,roofY,rise)){ $('pvEditStatus').textContent='Vị trí không hợp lệ hoặc bị vật cản / mép mái. Hãy chọn vị trí khác.';return false;}
+  p.x=x;p.z=z;p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise)+.045,z);p.mesh.quaternion.copy(panelQuaternion(p,x,z));
   pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';refreshPvStats();return true;
 }
 function addParapet(L,W,roofY) {
@@ -437,6 +482,7 @@ function buildModel() {
   // PV modules are rebuilt after roof and rooftop obstacles.
   pvPanels.forEach(p=>makePvPanel(p));
   const purlinStats = buildPurlins(L, W, roofY, rise);
+  buildPvMounting();
   $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
   $('purlinLength').textContent = Math.round(purlinStats.length*1000).toLocaleString('vi-VN') + ' mm';
   $('floorArea').textContent = (L*W).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
@@ -638,7 +684,7 @@ $('deletePv').addEventListener('click',()=>{
 });
 
 ['length','width','height','pitch','projectName','parapetThickness','parapetHeight'].forEach(id => $(id).addEventListener('change', buildModel));
-['purlinEnabled','purlinDirection','purlinSpacing'].forEach(id => $(id).addEventListener('change', buildModel));
+['purlinEnabled','purlinDirection','purlinSpacing','pvMounting','pvBracketSpacing'].forEach(id => $(id)?.addEventListener('change',()=>{if(id==='pvMounting')$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';buildModel();}));
 $('addSiteObject')?.addEventListener('click',()=>{
   const kind=$('siteObjectType').value;
   const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');
@@ -705,7 +751,7 @@ function currentProject() {
       spacing_mm:Number($('purlinSpacing').value)
     },
     parapet: { enabled:$('parapetEnabled').checked, thickness_mm:Number($('parapetThickness').value), height_mm:Number($('parapetHeight').value) },
-    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_mm:Number($('pvGap').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000)})) },
+    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_mm:Number($('pvGap').value), mounting:$('pvMounting').value, bracket_spacing_mm:Number($('pvBracketSpacing').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000),rotated:!!p.rotated})) },
     units: 'mm',
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
@@ -745,11 +791,11 @@ $('loadInput').addEventListener('change', async (event) => {
     const pv=project.pv||{};
     $('pvMode').value=pv.mode||'max';$('pvCount').value=pv.requested_count||100;
     $('pvCountField').hidden=$('pvMode').value!=='count';
-    $('pvLength').value=pv.panel_length_mm||2278;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGap').value=pv.gap_mm??20;
+    $('pvLength').value=pv.panel_length_mm||2278;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGap').value=pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
     if(Array.isArray(pv.panels)&&pv.panels.length){
-      pvPanels=pv.panels.map((p,i)=>({id:Date.now()+i,x:p.x_mm/1000,z:p.z_mm/1000,length:(p.length_mm||Number($('pvLength').value))/1000,width:(p.width_mm||Number($('pvWidth').value))/1000}));
+      pvPanels=pv.panels.map((p,i)=>{const length=(p.length_mm||Number($('pvLength').value))/1000,width=(p.width_mm||Number($('pvWidth').value))/1000,rotated=!!p.rotated;return{id:Date.now()+i,x:p.x_mm/1000,z:p.z_mm/1000,length,width,rotated,spanX:rotated?length:width,spanZ:rotated?width:length};});
       buildModel();
     }
   } catch { alert('Không đọc được file JSON dự án.'); }
