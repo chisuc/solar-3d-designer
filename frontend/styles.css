@@ -5,3 +5,5 @@
 .sketch-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}.sketch-actions #startSketch{grid-column:1/-1}.sketch-actions button:disabled{opacity:.38;cursor:not-allowed}.sketch-actions .btn-danger{background:#38252c;border-color:#75444c;color:#ffb0b0}.sketch-status{padding:9px 10px;margin:8px 0;border:1px solid #38556a;border-radius:7px;background:#102334;color:#83d9c0;font-size:10px;line-height:1.5}
 
 [hidden]{display:none!important}.btn-danger{background:#38252c;border-color:#75444c;color:#ffb0b0}#pvPlacedCount,#pvTotalArea{color:#65d9b7}
+
+#pvBracketSpacingField[hidden]{display:none!important}
