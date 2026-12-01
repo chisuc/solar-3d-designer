@@ -38,7 +38,7 @@ let photoUrls = [];
 let siteObjects = [];
 const objectMat = new THREE.MeshStandardMaterial({ color: 0xd29a58, roughness: 0.72 });
 
-const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82 });
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82, side: THREE.DoubleSide });
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x278d78, roughness: 0.65, side: THREE.DoubleSide });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x52657a, roughness: 0.8 });
 const purlinMat = new THREE.MeshStandardMaterial({ color: 0x9aa9b8, metalness: 0.62, roughness: 0.38 });
