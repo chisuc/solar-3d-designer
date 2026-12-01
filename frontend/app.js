@@ -285,23 +285,27 @@ function buildPvMounting(){
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
   for(const panel of pvPanels){
-    const group=new THREE.Group(),railOffset=panel.width*.27;
+    const group=new THREE.Group();
+    // Hai hàng đỡ chạy song song cạnh ngắn của tấm pin (trục X),
+    // đặt cách nhau dọc theo chiều dài tấm pin (trục Z).
+    const supportOffset=panel.length*.27;
     for(const side of [-1,1]){
+      const z=side*supportOffset;
       if(mode==='direct'){
-        // Phương án rail nhôm độc lập: chỉ thể hiện hai thanh rail đỡ dưới tấm PV.
-        const rail=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,panel.length+.08),pvRailMat);
-        rail.position.set(side*railOffset,-.065,0);group.add(rail);
+        // Rail nhôm: mỗi thanh chạy ngang theo bề rộng tấm pin.
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(panel.width+.08,.045,.055),pvRailMat);
+        rail.position.set(0,-.065,z);group.add(rail);
       } else if(mode==='zrail'){
-        // Phương án pat Z độc lập: chỉ thể hiện các cụm pat Z, không tự sinh rail nhôm.
-        const count=Math.max(2,Math.floor(panel.length/Math.max(.3,bracketStep))+1);
+        // Pat Z độc lập: các pat nằm trên cùng hàng đỡ, cùng phương cạnh ngắn.
+        const count=Math.max(2,Math.floor(panel.width/Math.max(.3,bracketStep))+1);
         for(let i=0;i<count;i++){
-          const z=-panel.length/2+.12+(panel.length-.24)*(count===1?0:i/(count-1));
-          const foot=new THREE.Mesh(new THREE.BoxGeometry(.15,.025,.12),pvBracketMat);
-          foot.position.set(side*railOffset,-.19,z);group.add(foot);
-          const web=new THREE.Mesh(new THREE.BoxGeometry(.035,.12,.10),pvBracketMat);
-          web.position.set(side*railOffset,-.12,z);group.add(web);
+          const x=-panel.width/2+.12+(panel.width-.24)*(count===1?0:i/(count-1));
+          const foot=new THREE.Mesh(new THREE.BoxGeometry(.12,.025,.15),pvBracketMat);
+          foot.position.set(x,-.19,z);group.add(foot);
+          const web=new THREE.Mesh(new THREE.BoxGeometry(.10,.12,.035),pvBracketMat);
+          web.position.set(x,-.12,z);group.add(web);
           const head=new THREE.Mesh(new THREE.BoxGeometry(.10,.025,.10),pvBracketMat);
-          head.position.set(side*railOffset,-.055,z);group.add(head);
+          head.position.set(x,-.055,z);group.add(head);
         }
       }
     }
