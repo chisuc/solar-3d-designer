@@ -36,6 +36,11 @@ scene.add(modelGroup);
 let roofType = 'gable';
 let photoUrls = [];
 let siteObjects = [];
+let sketchMode = false;
+let sketchPoints = [];
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+const sketchGroup = new THREE.Group(); scene.add(sketchGroup);
 const objectMat = new THREE.MeshStandardMaterial({ color: 0xd29a58, roughness: 0.72 });
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82, side: THREE.DoubleSide });
@@ -59,7 +64,8 @@ function addRoofPlane(points) {
   geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  addMesh(geometry, roofMat);
+  const roofMesh = addMesh(geometry, roofMat);
+  roofMesh.userData.isRoofSurface = true;
 }
 function clearModel() {
   while (modelGroup.children.length) {
@@ -185,8 +191,27 @@ function addMonoBuilding(L, W, H, rise) {
   g.computeVertexNormals();
   addMesh(g,wallMat);
 }
+function addExtrudedFootprint(item,L,W,H,rise) {
+  const pts=item.footprint || [];
+  if(pts.length<3) return;
+  const contour=pts.map(p=>new THREE.Vector2(p.x,p.z));
+  const triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
+  const vertices=[];
+  const push=(x,y,z)=>vertices.push(x,y,z);
+  const baseY=pts.map(p=>Number.isFinite(p.y)?p.y:roofHeightAt(p.x,p.z,L,W,H,rise));
+  for(let i=0;i<pts.length;i++) push(pts[i].x,baseY[i],pts[i].z);
+  for(let i=0;i<pts.length;i++) push(pts[i].x,baseY[i]+item.height,pts[i].z);
+  const n=pts.length, indices=[];
+  for(const tri of triangles){indices.push(tri[0],tri[1],tri[2]);indices.push(tri[0]+n,tri[2]+n,tri[1]+n);}
+  for(let i=0;i<n;i++){const j=(i+1)%n;indices.push(i,j,j+n,i,j+n,i+n);}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const mesh=addMesh(geo,new THREE.MeshStandardMaterial({color:0xd29a58,roughness:.72,side:THREE.DoubleSide}));
+  mesh.userData.siteObjectId=item.id;
+}
 function addSiteObjects(L,W,H,rise) {
   for(const item of siteObjects){
+    if(Array.isArray(item.footprint) && item.footprint.length>=3){addExtrudedFootprint(item,L,W,H,rise);continue;}
     const x=THREE.MathUtils.clamp(item.x,-L/2+item.width/2,L/2-item.width/2);
     const z=THREE.MathUtils.clamp(item.z,-W/2+item.length/2,W/2-item.length/2);
     const base=roofHeightAt(x,z,L,W,H,rise);
@@ -206,7 +231,7 @@ function renderSiteObjectList(){
     const row=document.createElement('div');
     row.className='object-list-row';
     const label=document.createElement('span');
-    label.textContent=item.name+' · '+item.width+'×'+item.length+'×'+item.height+' m';
+    label.textContent=item.name+' · cao '+item.height+' m'+(item.footprint?' · sketch':' · khối hộp');
     const remove=document.createElement('button');
     remove.type='button'; remove.textContent='X'; remove.title='Xóa vật cản';
     remove.addEventListener('click',()=>{siteObjects=siteObjects.filter(x=>x.id!==item.id);renderSiteObjectList();buildModel();});
@@ -316,6 +341,45 @@ function buildModel() {
   fitCamera(L, W, H, roofType === 'flat' ? 0 : rise);
 }
 
+function clearSketchPreview(){
+  while(sketchGroup.children.length){const obj=sketchGroup.children.pop();obj.geometry?.dispose();if(obj.material)obj.material.dispose();}
+}
+function drawSketchPreview(){
+  clearSketchPreview();if(!sketchPoints.length)return;
+  const pts=sketchPoints.map(p=>new THREE.Vector3(p.x,p.y+.025,p.z));
+  sketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xffc66d})));
+  for(const p of pts){const dot=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xffc66d}));dot.position.copy(p);sketchGroup.add(dot);}
+}
+function roofPointFromPointer(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointerNdc.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(pointerNdc,camera);
+  const roofs=[];modelGroup.traverse(obj=>{if(obj.isMesh&&obj.userData.isRoofSurface)roofs.push(obj);});
+  const hits=raycaster.intersectObjects(roofs,false);if(!hits.length)return null;
+  const p=hits[0].point;return{x:+p.x.toFixed(3),y:+p.y.toFixed(3),z:+p.z.toFixed(3)};
+}
+function setSketchMode(enabled){
+  sketchMode=enabled;if(!enabled){sketchPoints=[];clearSketchPreview();}
+  controls.enabled=!enabled;
+  $('startSketch').classList.toggle('active',enabled);$('finishSketch').disabled=!enabled;$('cancelSketch').disabled=!enabled;
+  $('sketchStatus').textContent=enabled?'Đang vẽ: nhấp các điểm trên mặt mái':'Chưa bắt đầu sketch';
+  renderer.domElement.style.cursor=enabled?'crosshair':'grab';
+}
+renderer.domElement.addEventListener('click',event=>{
+  if(!sketchMode)return;const p=roofPointFromPointer(event);
+  if(!p){$('sketchStatus').textContent='Hãy nhấp đúng vào bề mặt mái';return;}
+  sketchPoints.push(p);drawSketchPreview();$('sketchStatus').textContent='Đã chọn '+sketchPoints.length+' điểm · cần ít nhất 3 điểm';
+});
+$('startSketch').addEventListener('click',()=>{sketchPoints=[];drawSketchPreview();setSketchMode(true);});
+$('cancelSketch').addEventListener('click',()=>setSketchMode(false));
+$('finishSketch').addEventListener('click',()=>{
+  if(sketchPoints.length<3){$('sketchStatus').textContent='Sketch cần ít nhất 3 điểm';return;}
+  const height=Math.max(.1,Number($('extrudeHeight').value)||1);
+  const name=$('sketchObjectName').value.trim()||'Đối tượng sketch';
+  siteObjects.push({id:Date.now()+Math.random(),kind:$('sketchObjectType').value,name,height,footprint:sketchPoints.map(p=>({...p}))});
+  setSketchMode(false);$('sketchObjectName').value='';buildModel();
+});
+renderer.domElement.addEventListener('contextmenu',event=>{if(sketchMode)event.preventDefault();});
 function resize() {
   const width = viewport.clientWidth || 1;
   const height = viewport.clientHeight || 1;
@@ -329,7 +393,7 @@ resize();
 $('resetBtn').addEventListener('click', buildModel);
 ['length','width','height','pitch','projectName'].forEach(id => $(id).addEventListener('change', buildModel));
 ['purlinEnabled','purlinDirection','purlinSpacing'].forEach(id => $(id).addEventListener('change', buildModel));
-$('addSiteObject').addEventListener('click',()=>{
+$('addSiteObject')?.addEventListener('click',()=>{
   const kind=$('siteObjectType').value;
   const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');
   const width=Math.max(0.2,Number($('siteObjectWidth').value)||2);
