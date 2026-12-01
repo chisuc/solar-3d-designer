@@ -55,7 +55,7 @@ const sketchGroup = new THREE.Group(); scene.add(sketchGroup);
 const objectMat = new THREE.MeshStandardMaterial({ color: 0xd29a58, roughness: 0.72 });
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82, side: THREE.DoubleSide });
-const roofMat = new THREE.MeshStandardMaterial({ color: 0x278d78, roughness: 0.65, side: THREE.DoubleSide });
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x438f83, metalness: 0.04, roughness: 0.94, side: THREE.DoubleSide });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x52657a, roughness: 0.8 });
 const purlinMat = new THREE.MeshStandardMaterial({ color: 0x9aa9b8, metalness: 0.62, roughness: 0.38 });
 const pvRailMat = new THREE.MeshStandardMaterial({color:0x8fa6b8,metalness:.78,roughness:.28});
@@ -78,6 +78,7 @@ function addRoofPlane(points) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const roofMesh = addMesh(geometry, roofMat);
+  roofMesh.receiveShadow = false;
   roofMesh.userData.isRoofSurface = true;
   roofMesh.userData.roofOutline = points.map(p => new THREE.Vector3(p[0],p[1],p[2]));
 }
@@ -199,8 +200,7 @@ function addMonoBuilding(L, W, H, rise) {
     0,1,5, 0,5,4,
     1,2,6, 1,6,5,
     2,3,7, 2,7,6,
-    3,0,4, 3,4,7,
-    4,5,6, 4,6,7
+    3,0,4, 3,4,7
   ]);
   g.computeVertexNormals();
   addMesh(g,wallMat);
@@ -421,6 +421,7 @@ function buildModel() {
 
   if (roofType === 'flat') {
     const flatRoof = addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
+    flatRoof.receiveShadow = false;
     flatRoof.userData.isRoofSurface = true;
     flatRoof.userData.roofOutline = [[-halfL-0.25,roofY+0.11,-halfW-0.25],[halfL+0.25,roofY+0.11,-halfW-0.25],[halfL+0.25,roofY+0.11,halfW+0.25],[-halfL-0.25,roofY+0.11,halfW+0.25]].map(p=>new THREE.Vector3(...p));
   } else if (roofType === 'mono') {
