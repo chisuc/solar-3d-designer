@@ -339,7 +339,7 @@ function placePvPanels(){
   pvPanels=[];selectedPvId=null;
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
-  const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2278),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
+  const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2882),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
   const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
   const normal=generatePvCandidates(false,L,W,roofY,rise,panelL,panelW,gap),rotated=generatePvCandidates(true,L,W,roofY,rise,panelL,panelW,gap);
   const candidates=rotated.length>normal.length?rotated:normal;
