@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar 3D Designer</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">S3</div>
+      <div><strong>Solar 3D Designer</strong><small>Thiết kế hiện trạng & bố trí điện mặt trời</small></div>
+    </div>
+    <div class="top-actions">
+      <span class="phase-pill">PHASE 01 · 3D MASSING</span>
+      <button id="saveBtn" class="btn btn-quiet">Lưu JSON</button>
+      <label class="btn btn-quiet file-btn">Mở JSON<input id="loadInput" type="file" accept=".json"></label>
+      <button id="resetBtn" class="btn btn-primary">Dựng mô hình</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel left-panel">
+      <div class="panel-heading"><span>THÔNG TIN KHẢO SÁT</span><span class="step">01</span></div>
+      <label class="field">Tên công trình<input id="projectName" value="Nhà xưởng mẫu"></label>
+      <div class="section-label">KÍCH THƯỚC CƠ BẢN</div>
+      <div class="two-col">
+        <label class="field">Dài nhà (m)<input id="length" type="number" min="2" max="300" step="0.1" value="30"></label>
+        <label class="field">Rộng nhà (m)<input id="width" type="number" min="2" max="200" step="0.1" value="15"></label>
+      </div>
+      <label class="field">Cao tường (m)<input id="height" type="number" min="2" max="100" step="0.1" value="6"></label>
+
+      <div class="section-label">LOẠI MÁI</div>
+      <div class="roof-options">
+        <button class="roof-option" data-roof="flat"><span class="roof-icon">▱</span><span>Mái bằng</span></button>
+        <button class="roof-option" data-roof="mono"><span class="roof-icon">◩</span><span>Mái 1 dốc</span></button>
+        <button class="roof-option selected" data-roof="gable"><span class="roof-icon">⌂</span><span>Mái 2 dốc</span></button>
+        <button class="roof-option" data-roof="hip"><span class="roof-icon">⌃</span><span>Mái 4 dốc</span></button>
+      </div>
+      <label class="field">Độ dốc mái (độ)<div class="range-row"><input id="pitch" type="range" min="0" max="45" value="10"><output id="pitchValue">10°</output></div></label>
+
+      <div class="section-label">DỮ LIỆU KHẢO SÁT BỔ SUNG</div>
+      <div class="hint">Bản đầu tiên dùng kích thước đo thực tế để dựng mô hình. Ảnh khảo sát được lưu làm tài liệu tham chiếu; AI nhận diện tự động sẽ tích hợp ở giai đoạn tiếp theo.</div>
+      <label class="upload-box">
+        <span class="upload-icon">＋</span>
+        <strong>Thêm ảnh khảo sát</strong>
+        <small>Ảnh mái, ảnh tổng thể, ảnh xà gồ hoặc ảnh drone</small>
+        <input id="photoInput" type="file" accept="image/*" multiple>
+      </label>
+      <div id="photoList" class="photo-list"></div>
+      <div class="panel-footnote">Đơn vị mô hình: mét · Tỷ lệ hiển thị 1:1 theo dữ liệu nhập</div>
+    </aside>
+
+    <section class="viewport-wrap">
+      <div class="viewport-toolbar">
+        <div><strong>MÔ HÌNH 3D</strong><span id="modelStatus"> · Mái 2 dốc</span></div>
+        <div class="view-actions">
+          <button id="topView" title="Nhìn từ trên">Top</button>
+          <button id="frontView" title="Nhìn chính diện">Front</button>
+          <button id="isoView" class="active" title="Góc nhìn phối cảnh">3D</button>
+          <button id="gridToggle" class="active" title="Bật/tắt lưới">Lưới</button>
+        </div>
+      </div>
+      <div id="viewport">
+        <div class="viewport-empty" id="loadingNote">Đang khởi tạo không gian 3D…</div>
+      </div>
+      <div class="viewport-legend">
+        <span><i class="legend-wall"></i> Khối nhà</span>
+        <span><i class="legend-roof"></i> Mái</span>
+        <span><i class="legend-grid"></i> Mặt phẳng tham chiếu</span>
+      </div>
+      <div class="bottom-status"><span><i class="online-dot"></i> 3D engine sẵn sàng</span><span>Kéo chuột: xoay · Cuộn: zoom · Chuột phải: di chuyển</span></div>
+    </section>
+
+    <aside class="panel right-panel">
+      <div class="panel-heading"><span>THUỘC TÍNH MÔ HÌNH</span><span class="step">02</span></div>
+      <div class="object-card"><div class="object-cube">▰</div><div><strong id="objectTitle">Khối nhà</strong><small>Building envelope</small></div></div>
+      <div class="section-label">THÔNG SỐ TỔNG HỢP</div>
+      <div class="stat-row"><span>Diện tích mặt bằng</span><strong id="floorArea">450,0 m²</strong></div>
+      <div class="stat-row"><span>Diện tích mái ước tính</span><strong id="roofArea">456,9 m²</strong></div>
+      <div class="stat-row"><span>Loại mái</span><strong id="roofSummary">Mái 2 dốc</strong></div>
+      <div class="stat-row"><span>Độ dốc</span><strong id="pitchSummary">10°</strong></div>
+      <div class="section-label">CÁC BƯỚC TIẾP THEO</div>
+      <div class="todo-item"><span class="todo-number">03</span><div><strong>Dựng xà gồ & vật cản</strong><small>Vị trí, phương, cao độ, kích thước</small></div><span class="todo-state">Sắp tới</span></div>
+      <div class="todo-item"><span class="todo-number">04</span><div><strong>Bố trí tấm pin PV</strong><small>Tối ưu vùng đặt pin và lối đi</small></div><span class="todo-state">Sắp tới</span></div>
+      <div class="todo-item"><span class="todo-number">05</span><div><strong>Thiết kế kết cấu</strong><small>Rail nhôm, pat Z, khung sắt</small></div><span class="todo-state">Sắp tới</span></div>
+      <div class="warning-note"><strong>Lưu ý kỹ thuật</strong><p>Mô hình hiện tại phục vụ dựng hình và bố trí ý tưởng, chưa phải hồ sơ kiểm tra khả năng chịu lực hoặc phê duyệt kết cấu.</p></div>
+    </aside>
+  </main>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>
