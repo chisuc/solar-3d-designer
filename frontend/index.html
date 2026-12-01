@@ -91,14 +91,14 @@
       <div class="section-label">HỆ KẾT CẤU LẮP ĐẶT PIN</div>
       <label class="field">Phương án lắp đặt
         <select id="pvMounting">
-          <option value="zrail" selected>Pat Z + Rail nhôm</option>
-          <option value="direct">Rail nhôm lắp trực tiếp</option>
+          <option value="direct">Rail nhôm</option>
+          <option value="zrail" selected>Pat Z</option>
         </select>
       </label>
       <label class="field" id="pvBracketSpacingField">Khoảng cách pat Z (mm)
         <input id="pvBracketSpacing" type="number" min="300" max="3000" step="50" value="1200">
       </label>
-      <div class="hint">Mô hình hóa rail nhôm dưới tấm pin; nếu chọn Pat Z, phần mềm thêm pat đỡ theo khoảng cách cài đặt. Đây là bố trí sơ bộ, chưa thay thế bản vẽ liên kết và tính toán chịu lực.</div>
+      <div class="hint">Chọn một phương án độc lập: Rail nhôm chỉ dựng thanh rail; Pat Z chỉ dựng cụm pat Z theo khoảng cách cài đặt, không tự thêm rail nhôm. Mô hình sơ bộ, chưa thay thế bản vẽ liên kết và tính toán chịu lực.</div>
       <div class="two-col">
         <button id="generatePv" class="btn btn-primary" type="button">Bố trí pin</button>
         <button id="clearPv" class="btn" type="button">Xóa toàn bộ pin</button>
