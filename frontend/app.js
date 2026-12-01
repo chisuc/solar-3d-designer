@@ -222,21 +222,28 @@ function buildModel() {
   const rad = THREE.MathUtils.degToRad(pitch);
   const halfL = L/2, halfW = W/2;
   const rise = Math.tan(rad) * (roofType === 'gable' || roofType === 'hip' ? halfW : W);
-  const roofY = H + 0.18;
+  // Mái 1 dốc: cao độ mép mái phải đồng thời là cao độ đỉnh tường.
+  // Các loại mái còn lại giữ cao độ diềm mái nhô nhẹ như trước.
+  const roofY = roofType === 'mono' ? H : H + 0.18;
 
-  addMesh(new THREE.BoxGeometry(L, H, W), wallMat, 0, H/2, 0);
-  const eaveGeo = new THREE.BoxGeometry(L + 0.35, 0.16, W + 0.35);
-  addMesh(eaveGeo, trimMat, 0, H + 0.02, 0);
+  if (roofType === 'mono') {
+    addMonoBuilding(L, W, H, rise);
+  } else {
+    addMesh(new THREE.BoxGeometry(L, H, W), wallMat, 0, H/2, 0);
+    const eaveGeo = new THREE.BoxGeometry(L + 0.35, 0.16, W + 0.35);
+    addMesh(eaveGeo, trimMat, 0, H + 0.02, 0);
+  }
 
   if (roofType === 'flat') {
     addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
   } else if (roofType === 'mono') {
     const over = 0.25;
+    const monoY = z => H + ((z + halfW) / W) * rise;
     addRoofPlane([
-      [-halfL-over, roofY, -halfW-over],
-      [ halfL+over, roofY, -halfW-over],
-      [ halfL+over, roofY+rise, halfW+over],
-      [-halfL-over, roofY+rise, halfW+over]
+      [-halfL-over, monoY(-halfW-over), -halfW-over],
+      [ halfL+over, monoY(-halfW-over), -halfW-over],
+      [ halfL+over, monoY( halfW+over),  halfW+over],
+      [-halfL-over, monoY( halfW+over),  halfW+over]
     ]);
   } else if (roofType === 'gable') {
     const ridgeY = roofY + rise;
@@ -259,10 +266,29 @@ function buildModel() {
     addRoofPlane([[halfL,roofY,-halfW],[halfL,roofY,halfW],[ridgeHalf,ridgeY,0]]);
   }
 
-  const edge = new THREE.EdgesGeometry(new THREE.BoxGeometry(L+0.5,0.02,W+0.5));
-  const line = new THREE.LineSegments(edge, new THREE.LineBasicMaterial({color:0x9ab4c9}));
-  line.position.y = roofY + (roofType === 'flat' ? 0.12 : 0.01);
-  modelGroup.add(line);
+  if (roofType !== 'mono') {
+    const edge = new THREE.EdgesGeometry(new THREE.BoxGeometry(L+0.5,0.02,W+0.5));
+    const line = new THREE.LineSegments(edge, new THREE.LineBasicMaterial({color:0x9ab4c9}));
+    line.position.y = roofY + (roofType === 'flat' ? 0.12 : 0.01);
+    modelGroup.add(line);
+  } else {
+    // Viền mái 1 dốc bám theo đúng mặt phẳng nghiêng, không dùng khung ngang.
+    const edgeGeo = new THREE.BufferGeometry();
+    const over = 0.25;
+    const monoY = z => H + ((z + halfW) / W) * rise;
+    const pts = [
+      [-halfL-over,monoY(-halfW-over),-halfW-over],
+      [ halfL+over,monoY(-halfW-over),-halfW-over],
+      [ halfL+over,monoY( halfW+over), halfW+over],
+      [-halfL-over,monoY( halfW+over), halfW+over]
+    ];
+    const edgePositions = [];
+    for(let i=0;i<4;i++){
+      edgePositions.push(...pts[i],...pts[(i+1)%4]);
+    }
+    edgeGeo.setAttribute('position',new THREE.Float32BufferAttribute(edgePositions,3));
+    modelGroup.add(new THREE.LineSegments(edgeGeo,new THREE.LineBasicMaterial({color:0x9ab4c9})));
+  }
 
   addSiteObjects(L,W,H,rise);
   const purlinStats = buildPurlins(L, W, roofY, rise);
