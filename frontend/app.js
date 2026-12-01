@@ -287,9 +287,12 @@ function buildPvMounting(){
   for(const panel of pvPanels){
     const group=new THREE.Group(),railOffset=panel.width*.27;
     for(const side of [-1,1]){
-      const rail=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,panel.length+.08),pvRailMat);
-      rail.position.set(side*railOffset,-.065,0);group.add(rail);
-      if(mode==='zrail'){
+      if(mode==='direct'){
+        // Phương án rail nhôm độc lập: chỉ thể hiện hai thanh rail đỡ dưới tấm PV.
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,panel.length+.08),pvRailMat);
+        rail.position.set(side*railOffset,-.065,0);group.add(rail);
+      } else if(mode==='zrail'){
+        // Phương án pat Z độc lập: chỉ thể hiện các cụm pat Z, không tự sinh rail nhôm.
         const count=Math.max(2,Math.floor(panel.length/Math.max(.3,bracketStep))+1);
         for(let i=0;i<count;i++){
           const z=-panel.length/2+.12+(panel.length-.24)*(count===1?0:i/(count-1));
