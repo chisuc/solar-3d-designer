@@ -260,7 +260,8 @@ function buildModel() {
   }
 
   if (roofType === 'flat') {
-    addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
+    const flatRoof = addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
+    flatRoof.userData.isRoofSurface = true;
   } else if (roofType === 'mono') {
     const over = 0.25;
     const monoY = z => H + ((z + halfW) / W) * rise;
