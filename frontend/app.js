@@ -50,17 +50,38 @@ function addMesh(geometry, material, x=0, y=0, z=0) {
 }
 function addRoofPlane(points) {
   const vertices = new Float32Array(points.flat());
+  const indices = [];
+  for (let i = 1; i < points.length - 1; i++) indices.push(0, i, i + 1);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-  geometry.setIndex([0,1,2,0,2,3]);
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   addMesh(geometry, roofMat);
 }
 function clearModel() {
   while (modelGroup.children.length) {
-    const obj = modelGroup.children.pop();
+    const obj = modelGroup.children[0];
+    modelGroup.remove(obj);
     obj.geometry?.dispose();
+    if (obj.material && obj.material !== wallMat && obj.material !== roofMat && obj.material !== trimMat) {
+      if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+      else obj.material.dispose();
+    }
   }
+}
+function fitCamera(L, W, H, rise) {
+  const center = new THREE.Vector3(0, (H + rise * 0.45) / 2, 0);
+  const radius = Math.sqrt(L * L + W * W + (H + rise) ** 2) / 2;
+  const distance = Math.max(18, radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.12);
+  const direction = new THREE.Vector3(1, 0.78, 1).normalize();
+  controls.target.copy(center);
+  camera.position.copy(center).addScaledVector(direction, distance);
+  camera.near = Math.max(0.1, distance / 1000);
+  camera.far = Math.max(2000, distance * 10);
+  camera.updateProjectionMatrix();
+  controls.minDistance = Math.max(4, radius * 0.25);
+  controls.maxDistance = distance * 4;
+  controls.update();
 }
 function buildModel() {
   clearModel();
@@ -80,11 +101,13 @@ function buildModel() {
   if (roofType === 'flat') {
     addMesh(new THREE.BoxGeometry(L + 0.5, 0.22, W + 0.5), roofMat, 0, roofY, 0);
   } else if (roofType === 'mono') {
-    const roof = addMesh(new THREE.PlaneGeometry(L + 0.5, W + 0.5), roofMat);
-    roof.rotation.x = -Math.PI/2;
-    roof.rotation.z = -rad;
-    roof.position.set(0, roofY + rise/2, 0);
-    roof.scale.set(1, Math.sqrt(1 + (rise/W)**2), 1);
+    const over = 0.25;
+    addRoofPlane([
+      [-halfL-over, roofY, -halfW-over],
+      [ halfL+over, roofY, -halfW-over],
+      [ halfL+over, roofY+rise, halfW+over],
+      [-halfL-over, roofY+rise, halfW+over]
+    ]);
   } else if (roofType === 'gable') {
     const ridgeY = roofY + rise;
     addRoofPlane([[-halfL,roofY,-halfW],[halfL,roofY,-halfW],[halfL,ridgeY,0],[-halfL,ridgeY,0]]);
@@ -98,12 +121,12 @@ function buildModel() {
     triGeo.setIndex([0,1,2,3,4,5]); triGeo.computeVertexNormals();
     addMesh(triGeo, wallMat);
   } else if (roofType === 'hip') {
-    const ridgeHalf = halfL * 0.45;
+    const ridgeHalf = Math.max(0, (L - W) / 2);
     const ridgeY = roofY + rise;
-    addRoofPlane([[-ridgeHalf,ridgeY,0],[ridgeHalf,ridgeY,0],[halfL,roofY,halfW],[-halfL,roofY,halfW]]);
     addRoofPlane([[-halfL,roofY,-halfW],[halfL,roofY,-halfW],[ridgeHalf,ridgeY,0],[-ridgeHalf,ridgeY,0]]);
-    addRoofPlane([[-halfL,roofY,-halfW],[-ridgeHalf,ridgeY,0],[-ridgeHalf,ridgeY,0],[-halfL,roofY,halfW]]);
-    addRoofPlane([[halfL,roofY,-halfW],[halfL,roofY,halfW],[ridgeHalf,ridgeY,0],[ridgeHalf,ridgeY,0]]);
+    addRoofPlane([[halfL,roofY,halfW],[-halfL,roofY,halfW],[-ridgeHalf,ridgeY,0],[ridgeHalf,ridgeY,0]]);
+    addRoofPlane([[-halfL,roofY,-halfW],[-ridgeHalf,ridgeY,0],[-halfL,roofY,halfW]]);
+    addRoofPlane([[halfL,roofY,-halfW],[halfL,roofY,halfW],[ridgeHalf,ridgeY,0]]);
   }
 
   const edge = new THREE.EdgesGeometry(new THREE.BoxGeometry(L+0.5,0.02,W+0.5));
@@ -115,13 +138,21 @@ function buildModel() {
   let roofArea = L*W;
   if (roofType === 'gable') roofArea = 2 * L * Math.sqrt(halfW**2 + rise**2);
   if (roofType === 'mono') roofArea = L * Math.sqrt(W**2 + rise**2);
-  if (roofType === 'hip') roofArea = L*W * Math.sqrt(1 + (rise/Math.max(halfW,1))**2) * 0.92;
+  if (roofType === 'hip') {
+    const ridgeHalf = Math.max(0, (L - W) / 2);
+    const sideSlope = Math.sqrt(halfW ** 2 + rise ** 2) / Math.max(halfW, 0.001);
+    const endDepth = Math.max(halfL - ridgeHalf, 0.001);
+    const endSlope = Math.sqrt(endDepth ** 2 + rise ** 2) / endDepth;
+    roofArea = ((L + 2 * ridgeHalf) / 2 * halfW * sideSlope) * 2
+      + (W * endDepth / 2 * endSlope) * 2;
+  }
   $('roofArea').textContent = roofArea.toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
   $('roofSummary').textContent = ({flat:'Mái bằng',mono:'Mái 1 dốc',gable:'Mái 2 dốc',hip:'Mái 4 dốc'})[roofType];
   $('pitchSummary').textContent = pitch + '°';
   $('pitchValue').textContent = pitch + '°';
   $('modelStatus').textContent = ' · ' + $('roofSummary').textContent;
   $('objectTitle').textContent = $('projectName').value || 'Khối nhà';
+  fitCamera(L, W, H, roofType === 'flat' ? 0 : rise);
 }
 
 function resize() {
@@ -142,9 +173,20 @@ document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('c
   document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected', b===btn));
   buildModel();
 }));
-$('topView').addEventListener('click', () => { camera.position.set(0,70,0.01); controls.target.set(0,3,0); });
-$('frontView').addEventListener('click', () => { camera.position.set(0,12,75); controls.target.set(0,3,0); });
-$('isoView').addEventListener('click', () => { camera.position.set(42,34,42); controls.target.set(0,3,0); });
+$('topView').addEventListener('click', () => {
+  const L = Number($('length').value) || 30, W = Number($('width').value) || 15, H = Number($('height').value) || 6;
+  const d = Math.max(L, W) * 1.65;
+  controls.target.set(0, H / 2, 0); camera.position.set(0, d, 0.01); controls.update();
+});
+$('frontView').addEventListener('click', () => {
+  const L = Number($('length').value) || 30, H = Number($('height').value) || 6;
+  const d = Math.max(L, H) * 1.8;
+  controls.target.set(0, H / 2, 0); camera.position.set(0, H / 2 + d * 0.12, d); controls.update();
+});
+$('isoView').addEventListener('click', () => {
+  const L = Number($('length').value) || 30, W = Number($('width').value) || 15, H = Number($('height').value) || 6;
+  fitCamera(L, W, H, Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value) || 0)) * (roofType === 'gable' || roofType === 'hip' ? W/2 : W));
+});
 $('gridToggle').addEventListener('click', () => {
   grid.visible = !grid.visible; axes.visible = grid.visible;
   $('gridToggle').classList.toggle('active', grid.visible);
