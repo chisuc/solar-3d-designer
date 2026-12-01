@@ -87,7 +87,10 @@
         <label class="field">Dài tấm pin (mm)<input id="pvLength" type="number" min="500" max="4000" step="1" value="2882"></label>
         <label class="field">Rộng tấm pin (mm)<input id="pvWidth" type="number" min="500" max="2000" step="1" value="1134"></label>
       </div>
-      <label class="field">Khe hở giữa các tấm (mm)<input id="pvGap" type="number" min="0" max="200" step="1" value="20"></label>
+      <div class="two-col">
+        <label class="field">Khe hở giữa các tấm cùng hàng (mm)<input id="pvGapX" type="number" min="0" max="1000" step="1" value="20"></label>
+        <label class="field">Khe hở giữa các hàng (mm)<input id="pvGapZ" type="number" min="0" max="2000" step="1" value="20"></label>
+      </div>
       <div class="section-label">HỆ KẾT CẤU LẮP ĐẶT PIN</div>
       <label class="field">Phương án lắp đặt
         <select id="pvMounting">
