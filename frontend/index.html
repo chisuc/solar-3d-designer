@@ -26,10 +26,10 @@
       <label class="field">Tên công trình<input id="projectName" value="Nhà xưởng mẫu"></label>
       <div class="section-label">KÍCH THƯỚC CƠ BẢN</div>
       <div class="two-col">
-        <label class="field">Dài nhà (m)<input id="length" type="number" min="2" max="300" step="0.1" value="30"></label>
-        <label class="field">Rộng nhà (m)<input id="width" type="number" min="2" max="200" step="0.1" value="15"></label>
+        <label class="field">Dài nhà (mm)<input id="length" type="number" min="2000" max="300000" step="100" value="30000"></label>
+        <label class="field">Rộng nhà (mm)<input id="width" type="number" min="2000" max="200000" step="100" value="15000"></label>
       </div>
-      <label class="field">Cao tường (m)<input id="height" type="number" min="2" max="100" step="0.1" value="6"></label>
+      <label class="field">Cao tường (mm)<input id="height" type="number" min="2000" max="100000" step="100" value="6000"></label>
 
       <div class="section-label">LOẠI MÁI</div>
       <div class="roof-options">
@@ -49,17 +49,33 @@
         </select>
       </label>
       <div class="section-spec"><span>Tiết diện mặc định</span><strong>Thép hộp 30 × 60 × 1,4 mm</strong></div>
-      <label class="field">Khoảng cách xà gồ (m)<input id="purlinSpacing" type="number" min="0.2" max="5" step="0.05" value="1.2"></label>
+      <label class="field">Khoảng cách xà gồ (mm)<input id="purlinSpacing" type="number" min="200" max="5000" step="50" value="1200"></label>
       <div class="hint">Tiết diện cố định 30 × 60 × 1,4 mm. Bạn chỉ cần thay đổi hướng và khoảng cách bố trí xà gồ. Mô hình chưa dùng để kiểm tra chịu lực.</div>
       <div class="section-label">THỐNG KÊ XÀ GỒ</div>
       <div class="stat-row"><span>Số đường xà gồ</span><strong id="purlinCount">0</strong></div>
       <div class="stat-row"><span>Tổng chiều dài</span><strong id="purlinLength">0 m</strong></div>
 
+      <div class="section-label">MÁI TUM THEO KÍCH THƯỚC</div>
+      <div class="two-col">
+        <label class="field">Cạnh X (mm)<input id="quickTumX" type="number" min="200" step="50" value="5000"></label>
+        <label class="field">Cạnh Z (mm)<input id="quickTumZ" type="number" min="200" step="50" value="4000"></label>
+      </div>
+      <button id="placeQuickTum" class="btn btn-primary" type="button">＋ Đặt tum theo kích thước</button>
+      <div id="quickTumStatus" class="sketch-status">Nhập kích thước rồi chọn vị trí đặt tum trên mái</div>
+
+      <div class="section-label">TƯỜNG BAO SÂN THƯỢNG</div>
+      <label class="toggle-field"><input id="parapetEnabled" type="checkbox"> Tạo tường bao quanh mái bằng</label>
+      <div class="two-col">
+        <label class="field">Độ dày (mm)<input id="parapetThickness" type="number" min="50" max="500" step="10" value="100"></label>
+        <label class="field">Chiều cao (mm)<input id="parapetHeight" type="number" min="200" max="3000" step="50" value="1000"></label>
+      </div>
+      <div class="hint">Tường bao tự động chạy quanh chu vi mái bằng, tính từ mặt mái. Chỉ áp dụng cho loại mái bằng.</div>
+
       <div class="section-label">SKETCH & EXTRUDE TRÊN MÁI</div>
       <div class="hint">Nhấn Bắt đầu Sketch rồi nhấp các điểm trực tiếp trên mặt mái để tạo biên dạng. Cần ít nhất 3 điểm, sau đó hoàn tất để Extrude.</div>
       <label class="field">Loại đối tượng<select id="sketchObjectType"><option value="tum">Mái tum</option><option value="obstacle">Vật cản / bồn nước / thiết bị</option></select></label>
       <label class="field">Tên đối tượng<input id="sketchObjectName" placeholder="Ví dụ: Tum cầu thang"></label>
-      <label class="field">Chiều cao Extrude (m)<input id="extrudeHeight" type="number" min="0.1" max="30" step="0.1" value="2.8"></label>
+      <label class="field">Chiều cao Extrude (mm)<input id="extrudeHeight" type="number" min="100" max="30000" step="50" value="2800"></label>
       <div class="sketch-actions"><button id="startSketch" class="btn btn-primary" type="button">＋ Bắt đầu Sketch</button><button id="finishSketch" class="btn" type="button" disabled>Hoàn tất / Extrude</button><button id="cancelSketch" class="btn btn-danger" type="button" disabled>Hủy</button></div>
       <div id="sketchStatus" class="sketch-status">Chưa bắt đầu sketch</div>
       <div id="siteObjectList" class="object-list"></div>
@@ -73,7 +89,7 @@
         <input id="photoInput" type="file" accept="image/*" multiple>
       </label>
       <div id="photoList" class="photo-list"></div>
-      <div class="panel-footnote">Đơn vị mô hình: mét · Tỷ lệ hiển thị 1:1 theo dữ liệu nhập</div>
+      <div class="panel-footnote">Đơn vị nhập và hiển thị: mm · Góc mái: độ · Tỷ lệ mô hình 1:1</div>
     </aside>
 
     <section class="viewport-wrap">
