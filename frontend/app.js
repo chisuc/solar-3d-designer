@@ -84,7 +84,7 @@ function clearModel() {
     const obj = modelGroup.children[0];
     modelGroup.remove(obj);
     obj.geometry?.dispose();
-    if (obj.material && obj.material !== wallMat && obj.material !== roofMat && obj.material !== trimMat) {
+    if (obj.material && ![wallMat,roofMat,trimMat,purlinMat,objectMat,pvPanelMat,pvSelectedMat].includes(obj.material)) {
       if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
       else obj.material.dispose();
     }
