@@ -340,6 +340,12 @@ function buildPvMounting(){
         makeBar(.003,.030,length,-.0335,0,0);
         makeBar(.050,.003,length,-.010,.0165,0);
       }
+      // Các bản mã/điểm bắt vít minh họa theo khoảng cách người dùng nhập.
+      const fixingStep = Math.max(.3, mm('pvBracketSpacing',1200));
+      for (let d=fixingStep/2; d<length-.05; d+=fixingStep) {
+        if (alongX) makeBar(.045,.008,.075,-length/2+d,-.025,0);
+        else makeBar(.075,.008,.045,0,-.025,-length/2+d);
+      }
     }
     const direction = new THREE.Vector3(alongX?1:0,slope,alongX?0:1).normalize();
     group.position.copy(center);
