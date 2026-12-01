@@ -322,14 +322,14 @@ function refreshPvStats(){
   $('pvEditStatus').textContent=selectedPvId==null?'Nhấp vào một tấm pin để chọn.':('Đã chọn tấm pin '+(pvPanels.findIndex(p=>p.id===selectedPvId)+1)+'. Bạn có thể di chuyển hoặc xóa.');
   $('cancelMovePv').disabled=!pvMoveMode;
 }
-function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gap){
+function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ){
   const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL,edge=.15;
-  const cols=Math.max(0,Math.floor((L-2*edge+gap)/(spanX+gap))),rows=Math.max(0,Math.floor((W-2*edge+gap)/(spanZ+gap)));
+  const cols=Math.max(0,Math.floor((L-2*edge+gapX)/(spanX+gapX))),rows=Math.max(0,Math.floor((W-2*edge+gapZ)/(spanZ+gapZ)));
   if(!cols||!rows)return [];
-  const usedX=cols*spanX+(cols-1)*gap,usedZ=rows*spanZ+(rows-1)*gap;
+  const usedX=cols*spanX+(cols-1)*gapX,usedZ=rows*spanZ+(rows-1)*gapZ;
   const startX=-usedX/2+spanX/2,startZ=-usedZ/2+spanZ/2,result=[];
   for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
-    const x=startX+col*(spanX+gap),z=startZ+r*(spanZ+gap);
+    const x=startX+col*(spanX+gapX),z=startZ+r*(spanZ+gapZ);
     if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
   }
   return result;
@@ -339,9 +339,9 @@ function placePvPanels(){
   pvPanels=[];selectedPvId=null;
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
-  const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2882),panelW=mm('pvWidth',1134),gap=mm('pvGap',20);
+  const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2882),panelW=mm('pvWidth',1134),gapX=mm('pvGapX',20),gapZ=mm('pvGapZ',20);
   const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
-  const normal=generatePvCandidates(false,L,W,roofY,rise,panelL,panelW,gap),rotated=generatePvCandidates(true,L,W,roofY,rise,panelL,panelW,gap);
+  const normal=generatePvCandidates(false,L,W,roofY,rise,panelL,panelW,gapX,gapZ),rotated=generatePvCandidates(true,L,W,roofY,rise,panelL,panelW,gapX,gapZ);
   const candidates=rotated.length>normal.length?rotated:normal;
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
@@ -759,7 +759,7 @@ function currentProject() {
       spacing_mm:Number($('purlinSpacing').value)
     },
     parapet: { enabled:$('parapetEnabled').checked, thickness_mm:Number($('parapetThickness').value), height_mm:Number($('parapetHeight').value) },
-    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_mm:Number($('pvGap').value), mounting:$('pvMounting').value, bracket_spacing_mm:Number($('pvBracketSpacing').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000),rotated:!!p.rotated})) },
+    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_x_mm:Number($('pvGapX').value), gap_z_mm:Number($('pvGapZ').value), mounting:$('pvMounting').value, bracket_spacing_mm:Number($('pvBracketSpacing').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000),rotated:!!p.rotated})) },
     units: 'mm',
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
@@ -799,7 +799,7 @@ $('loadInput').addEventListener('change', async (event) => {
     const pv=project.pv||{};
     $('pvMode').value=pv.mode||'max';$('pvCount').value=pv.requested_count||100;
     $('pvCountField').hidden=$('pvMode').value!=='count';
-    $('pvLength').value=pv.panel_length_mm||2278;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGap').value=pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
+    $('pvLength').value=pv.panel_length_mm||2882;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGapX').value=pv.gap_x_mm??pv.gap_mm??20;$('pvGapZ').value=pv.gap_z_mm??pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
     if(Array.isArray(pv.panels)&&pv.panels.length){
