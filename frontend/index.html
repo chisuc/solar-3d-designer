@@ -55,23 +55,15 @@
       <div class="stat-row"><span>Số đường xà gồ</span><strong id="purlinCount">0</strong></div>
       <div class="stat-row"><span>Tổng chiều dài</span><strong id="purlinLength">0 m</strong></div>
 
-      <div class="section-label">MÁI TUM & VẬT CẢN 3D</div>
-      <label class="field">Loại đối tượng
-        <select id="siteObjectType"><option value="tum">Mái tum</option><option value="obstacle">Vật cản / bồn nước / thiết bị</option></select>
-      </label>
-      <label class="field">Tên đối tượng<input id="siteObjectName" placeholder="Ví dụ: Tum cầu thang"></label>
-      <div class="two-col">
-        <label class="field">Rộng X (m)<input id="siteObjectWidth" type="number" min="0.2" step="0.1" value="3"></label>
-        <label class="field">Dài Z (m)<input id="siteObjectLength" type="number" min="0.2" step="0.1" value="4"></label>
-      </div>
-      <label class="field">Cao (m)<input id="siteObjectHeight" type="number" min="0.1" step="0.1" value="2.8"></label>
-      <div class="two-col">
-        <label class="field">Vị trí X (m)<input id="siteObjectX" type="number" step="0.1" value="0"></label>
-        <label class="field">Vị trí Z (m)<input id="siteObjectZ" type="number" step="0.1" value="0"></label>
-      </div>
-      <button id="addSiteObject" class="btn btn-primary add-object-btn" type="button">＋ Thêm vào mô hình</button>
+      <div class="section-label">SKETCH & EXTRUDE TRÊN MÁI</div>
+      <div class="hint">Nhấn Bắt đầu Sketch rồi nhấp các điểm trực tiếp trên mặt mái để tạo biên dạng. Cần ít nhất 3 điểm, sau đó hoàn tất để Extrude.</div>
+      <label class="field">Loại đối tượng<select id="sketchObjectType"><option value="tum">Mái tum</option><option value="obstacle">Vật cản / bồn nước / thiết bị</option></select></label>
+      <label class="field">Tên đối tượng<input id="sketchObjectName" placeholder="Ví dụ: Tum cầu thang"></label>
+      <label class="field">Chiều cao Extrude (m)<input id="extrudeHeight" type="number" min="0.1" max="30" step="0.1" value="2.8"></label>
+      <div class="sketch-actions"><button id="startSketch" class="btn btn-primary" type="button">＋ Bắt đầu Sketch</button><button id="finishSketch" class="btn" type="button" disabled>Hoàn tất / Extrude</button><button id="cancelSketch" class="btn btn-danger" type="button" disabled>Hủy</button></div>
+      <div id="sketchStatus" class="sketch-status">Chưa bắt đầu sketch</div>
       <div id="siteObjectList" class="object-list"></div>
-      <div class="hint">Tọa độ X/Z tính từ tâm mặt bằng. Mái tum và vật cản hiện được dựng dạng khối hộp đặt trên bề mặt mái; có thể xóa từng đối tượng.</div>
+      <div class="hint">Biên dạng bám theo cao độ mặt mái tại từng điểm; Extrude theo phương đứng để tạo tum hoặc vật cản. Có thể tạo nhiều đối tượng và xóa từng đối tượng.</div>
       <div class="section-label">DỮ LIỆU KHẢO SÁT BỔ SUNG</div>
       <div class="hint">Bản đầu tiên dùng kích thước đo thực tế để dựng mô hình. Ảnh khảo sát được lưu làm tài liệu tham chiếu; AI nhận diện tự động sẽ tích hợp ở giai đoạn tiếp theo.</div>
       <label class="upload-box">
