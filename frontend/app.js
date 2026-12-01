@@ -39,6 +39,7 @@ let photoUrls = [];
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.82 });
 const roofMat = new THREE.MeshStandardMaterial({ color: 0x278d78, roughness: 0.65, side: THREE.DoubleSide });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x52657a, roughness: 0.8 });
+const purlinMat = new THREE.MeshStandardMaterial({ color: 0x9aa9b8, metalness: 0.62, roughness: 0.38 });
 
 function addMesh(geometry, material, x=0, y=0, z=0) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -83,6 +84,86 @@ function fitCamera(L, W, H, rise) {
   controls.maxDistance = distance * 4;
   controls.update();
 }
+function roofHeightAt(x, z, L, W, roofY, rise) {
+  const hx = L / 2, hz = W / 2;
+  if (roofType === 'flat') return roofY + 0.11;
+  if (roofType === 'mono') return roofY + THREE.MathUtils.clamp((z + hz) / W, 0, 1) * rise;
+  if (roofType === 'gable') return roofY + rise * (1 - THREE.MathUtils.clamp(Math.abs(z) / hz, 0, 1));
+  const ridgeHalf = Math.max(0, (L - W) / 2);
+  const endDepth = Math.max(hx - ridgeHalf, 0.001);
+  const across = 1 - THREE.MathUtils.clamp(Math.abs(z) / hz, 0, 1);
+  const along = Math.abs(x) <= ridgeHalf ? 1 : 1 - THREE.MathUtils.clamp((Math.abs(x) - ridgeHalf) / endDepth, 0, 1);
+  return roofY + rise * Math.min(across, along);
+}
+function addPurlinProfile(length, width, height, thickness, profile) {
+  const group = new THREE.Group();
+  const t = Math.min(thickness, width * 0.45, height * 0.45);
+  const addBar = (w, h, x=0, y=0) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, length), purlinMat);
+    bar.position.set(x, y, 0);
+    bar.castShadow = true; bar.receiveShadow = true; group.add(bar);
+  };
+  if (profile === 'Hộp') {
+    addBar(width, t, 0, height/2-t/2);
+    addBar(width, t, 0, -height/2+t/2);
+    const webH = Math.max(0.01, height - 2*t);
+    addBar(t, webH, -width/2+t/2, 0);
+    addBar(t, webH, width/2-t/2, 0);
+  } else if (profile === 'C') {
+    addBar(width, t, 0, -height/2+t/2);
+    addBar(t, height, -width/2+t/2, 0);
+    addBar(t, height, width/2-t/2, 0);
+  } else {
+    addBar(width, t, 0, -height/2+t/2);
+    addBar(t, height-2*t, -width/2+t/2, 0);
+    addBar(width, t, 0, height/2-t/2);
+  }
+  return group;
+}
+function addPurlinRun(points, width, height, thickness, profile) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i+1];
+    const direction = new THREE.Vector3().subVectors(b, a);
+    const length = direction.length();
+    if (length < 0.001) continue;
+    const member = addPurlinProfile(length, width, height, thickness, profile);
+    member.position.copy(a).add(b).multiplyScalar(0.5);
+    member.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), direction.normalize());
+    modelGroup.add(member);
+  }
+}
+function buildPurlins(L, W, roofY, rise) {
+  if (!$('purlinEnabled').checked) return { count: 0, length: 0 };
+  const direction = $('purlinDirection').value;
+  const spacing = Math.max(0.2, Number($('purlinSpacing').value) || 1.2);
+  const width = Math.max(0.02, Number($('purlinWidth').value) || 0.08);
+  const height = Math.max(0.02, Number($('purlinHeight').value) || 0.12);
+  const thickness = Math.max(0.001, Number($('purlinThickness').value) || 0.003);
+  const offset = Math.max(0, Number($('purlinOffset').value) || 0.12);
+  const profile = $('purlinProfile').value;
+  const halfL = L/2, halfW = W/2;
+  const span = direction === 'width' ? L : W;
+  const run = direction === 'width' ? W : L;
+  const positions = [];
+  for (let p = -span/2; p < span/2 - 0.001; p += spacing) positions.push(p);
+  if (!positions.length || Math.abs(positions[positions.length-1] - span/2) > 0.05) positions.push(span/2);
+  let totalLength = 0;
+  for (const p of positions) {
+    const points = [];
+    const steps = 24;
+    for (let i = 0; i <= steps; i++) {
+      const q = -run/2 + run * i / steps;
+      const x = direction === 'width' ? p : q;
+      const z = direction === 'width' ? q : p;
+      const y = roofHeightAt(x, z, L, W, roofY, rise) - offset - height/2;
+      points.push(new THREE.Vector3(x, y, z));
+    }
+    addPurlinRun(points, width, height, thickness, profile);
+    totalLength += run;
+  }
+  return { count: positions.length, length: totalLength };
+}
+
 function buildModel() {
   clearModel();
   const L = Math.max(2, Number($('length').value) || 30);
@@ -134,6 +215,9 @@ function buildModel() {
   line.position.y = roofY + (roofType === 'flat' ? 0.12 : 0.01);
   modelGroup.add(line);
 
+  const purlinStats = buildPurlins(L, W, roofY, rise);
+  $('purlinCount').textContent = purlinStats.count.toLocaleString('vi-VN');
+  $('purlinLength').textContent = purlinStats.length.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' m';
   $('floorArea').textContent = (L*W).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' m²';
   let roofArea = L*W;
   if (roofType === 'gable') roofArea = 2 * L * Math.sqrt(halfW**2 + rise**2);
@@ -167,6 +251,7 @@ resize();
 
 $('resetBtn').addEventListener('click', buildModel);
 ['length','width','height','pitch','projectName'].forEach(id => $(id).addEventListener('change', buildModel));
+['purlinEnabled','purlinDirection','purlinProfile','purlinSpacing','purlinWidth','purlinHeight','purlinThickness','purlinOffset'].forEach(id => $(id).addEventListener('change', buildModel));
 $('pitch').addEventListener('input', buildModel);
 document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('click', () => {
   roofType = btn.dataset.roof;
@@ -205,6 +290,16 @@ function currentProject() {
     name: $('projectName').value,
     dimensions: { length_m:Number($('length').value), width_m:Number($('width').value), wall_height_m:Number($('height').value) },
     roof: { type:roofType, pitch_deg:Number($('pitch').value) },
+    purlins: {
+      enabled:$('purlinEnabled').checked,
+      direction:$('purlinDirection').value,
+      profile:$('purlinProfile').value,
+      spacing_m:Number($('purlinSpacing').value),
+      width_m:Number($('purlinWidth').value),
+      height_m:Number($('purlinHeight').value),
+      thickness_m:Number($('purlinThickness').value),
+      offset_m:Number($('purlinOffset').value)
+    },
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
 }
@@ -224,6 +319,15 @@ $('loadInput').addEventListener('change', async (event) => {
     $('height').value = project.dimensions?.wall_height_m ?? 6;
     $('pitch').value = project.roof?.pitch_deg ?? 10;
     roofType = project.roof?.type || 'gable';
+    const p = project.purlins || {};
+    $('purlinEnabled').checked = p.enabled ?? true;
+    $('purlinDirection').value = p.direction || 'width';
+    $('purlinProfile').value = p.profile || 'Hộp';
+    $('purlinSpacing').value = p.spacing_m ?? 1.2;
+    $('purlinWidth').value = p.width_m ?? 0.08;
+    $('purlinHeight').value = p.height_m ?? 0.12;
+    $('purlinThickness').value = p.thickness_m ?? 0.003;
+    $('purlinOffset').value = p.offset_m ?? 0.12;
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
   } catch { alert('Không đọc được file JSON dự án.'); }
