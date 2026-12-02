@@ -377,8 +377,13 @@ function buildPvMounting(){
         // kéo rail tới tâm xà gồ để chân L không bị treo ngoài điểm đỡ.
         const topOverhang=mm('pvRailOverhangTop',150);
         const bottomOverhang=mm('pvRailOverhangBottom',100);
-        const railStart=Math.min(run.lo-topOverhang,beforeSupport??Infinity);
-        const railEnd=Math.max(run.hi+bottomOverhang,afterSupport??-Infinity);
+        // Rail phải vượt qua tâm chân L 80 mm ở cả hai đầu.
+        // mm() đã đổi thông số nhập từ mm sang mét trước khi cộng tọa độ 3D.
+        const footPastCenter=.08;
+        const railStart=Math.min(run.lo-topOverhang,
+          beforeSupport!==undefined?beforeSupport-footPastCenter:Infinity);
+        const railEnd=Math.max(run.hi+bottomOverhang,
+          afterSupport!==undefined?afterSupport+footPastCenter:-Infinity);
         const pieces=[];
         // Cắt cây đầu-đầu chính xác theo chiều dài cây 4.200 mm, không chồng mí,
         // không chừa khe; mối nối tại bội số chiều dài cây tính từ đầu tuyến.
@@ -986,6 +991,8 @@ $('deletePv').addEventListener('click',()=>{
   if(id==='pvMounting'){
     $('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
     $('pvRailLengthField').hidden=$('pvMounting').value!=='direct';
+    $('pvRailOverhangTopField').hidden=$('pvMounting').value!=='direct';
+    $('pvRailOverhangBottomField').hidden=$('pvMounting').value!=='direct';
     $('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
   }
   // Đổi hướng xà gồ/kiểu gá làm thay đổi footprint và hướng đặt của từng tấm.
@@ -1106,7 +1113,7 @@ $('loadInput').addEventListener('change', async (event) => {
     const pv=project.pv||{};
     $('pvMode').value=pv.mode||'max';$('pvCount').value=pv.requested_count||100;
     $('pvCountField').hidden=$('pvMode').value!=='count';
-    $('pvLength').value=pv.panel_length_mm||2382;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGapX').value=pv.gap_x_mm??pv.gap_mm??20;$('pvGapZ').value=pv.gap_z_mm??pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';$('pvRailLength').value=pv.rail_length_mm||4200;$('pvRailOverhangTop').value=pv.rail_overhang_top_mm??150;$('pvRailOverhangBottom').value=pv.rail_overhang_bottom_mm??100;$('pvPatLength').value=pv.pat_length_mm||300;$('pvRailLengthField').hidden=$('pvMounting').value!=='direct';$('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
+    $('pvLength').value=pv.panel_length_mm||2382;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGapX').value=pv.gap_x_mm??pv.gap_mm??20;$('pvGapZ').value=pv.gap_z_mm??pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';$('pvRailLength').value=pv.rail_length_mm||4200;$('pvRailOverhangTop').value=pv.rail_overhang_top_mm??150;$('pvRailOverhangBottom').value=pv.rail_overhang_bottom_mm??100;$('pvPatLength').value=pv.pat_length_mm||300;$('pvRailLengthField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangTopField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangBottomField').hidden=$('pvMounting').value!=='direct';$('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
     if(Array.isArray(pv.panels)&&pv.panels.length){
