@@ -370,45 +370,67 @@ function buildPvMounting(){
       }
     }
   }else{
-    // PAT Z: mỗi pat nằm TRÊN một đường xà gồ và chạy SONG SONG với xà gồ.
-    // Không xoay theo local axis của tấm PV: dựng trực tiếp theo trục X/Z thế giới
-    // để tránh đảo hướng khi đổi hướng xà gồ hoặc xoay tấm pin.
+    // PAT Z: chi tiết rời dài 200–300 mm, đặt đúng tại giao điểm tấm PV và xà gồ.
+    // Dựng trong hệ trục cục bộ bám theo pháp tuyến mái; không dùng các hộp
+    // nằm ngang theo trục thế giới vì sẽ sai cao độ trên mái nghiêng.
+    const patMat = pvBracketMat;
+    const patThickness = .008;
+    const patWidth = .075;
+    const webThickness = .008;
+    const topWidth = .055;
+    const pvUndersideOffset = .1375; // mặt dưới tấm PV so với mặt mái tại tâm
+    const baseBottomOffset = .002;   // khe hở mô hình giữa chân pat và mặt mái
+
     for(const p of pvPanels){
-      const panelBaseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.16;
-      const len=patLength;
       for(const purlinPos of purlinXs){
-        // Xà gồ chạy Z => từng đường xà gồ có X cố định; Pat Z chạy dọc Z.
-        // Xà gồ chạy X => từng đường xà gồ có Z cố định; Pat Z chạy dọc X.
-        const px=purlinsRunZ?purlinPos:p.x;
-        const pz=purlinsRunZ?p.z:purlinPos;
-        const onPanel=purlinsRunZ
-          ? Math.abs(px-p.x) <= (p.rotated?p.length:p.width)/2 + .025
-          : Math.abs(pz-p.z) <= (p.rotated?p.width:p.length)/2 + .025;
-        if(!onPanel)continue;
-        const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
-        const baseY=roofTop+.006;
-        // Mặt dưới PV cách mặt mái 137.5 mm; cánh trên Pat Z dừng thấp hơn 3.5 mm.
-        const topY=roofTop+.13;
-        const webHeight=Math.max(.02,topY-.004-baseY);
-        const addWorldBox=(sx,sy,sz,x,y,z,mat)=>{
-          const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
-          m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;modelGroup.add(m);
+        // Xà gồ chạy Z => X cố định, Pat Z chạy theo Z.
+        // Xà gồ chạy X => Z cố định, Pat Z chạy theo X.
+        const px = purlinsRunZ ? purlinPos : p.x;
+        const pz = purlinsRunZ ? p.z : purlinPos;
+        const halfPanelAcross = purlinsRunZ
+          ? (p.rotated ? p.length : p.width)/2
+          : (p.rotated ? p.width : p.length)/2;
+        const across = purlinsRunZ ? Math.abs(px-p.x) : Math.abs(pz-p.z);
+        if(across > halfPanelAcross + .025) continue;
+
+        const roofTop = roofHeightAt(px,pz,L,W,roofY,rise);
+        const normal = roofNormal(px,pz);
+        const tangent = purlinsRunZ ? new THREE.Vector3(0,0,1) : new THREE.Vector3(1,0,0);
+        tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
+        const localX = new THREE.Vector3().crossVectors(normal,tangent).normalize();
+        const basis = new THREE.Matrix4().makeBasis(localX,normal,tangent);
+        const pat = new THREE.Group();
+        pat.position.set(px,roofTop+baseBottomOffset,pz);
+        pat.quaternion.setFromRotationMatrix(basis);
+
+        // Cánh đáy đặt trên xà gồ; thân đứng; cánh trên chạm mặt dưới tấm PV.
+        const baseTop = baseBottomOffset + patThickness;
+        const topSurface = pvUndersideOffset;
+        const webHeight = Math.max(.02,topSurface-baseTop-patThickness);
+        const addLocalBox = (sx,sy,sz,x,y,z) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),patMat);
+          m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;pat.add(m);
         };
-        if(purlinsRunZ){
-          // Chân đế nằm trên xà gồ, thân đứng và cánh trên đều song song xà gồ (trục Z).
-          addWorldBox(.075,.008,len,px,baseY,pz,pvBracketMat);
-          addWorldBox(.008,webHeight,len,px-.0335,baseY+webHeight/2,pz,pvBracketMat);
-          addWorldBox(.055,.008,len,px-.006,topY,pz,pvBracketMat);
-          addScrew(modelGroup,px,baseY+.002,pz-len*.29,new THREE.Vector3(0,-1,0),.075);
-          addScrew(modelGroup,px,baseY+.002,pz+len*.29,new THREE.Vector3(0,-1,0),.075);
-        }else{
-          // Xà gồ chạy X: toàn bộ Pat Z xoay 90 độ và chạy theo trục X.
-          addWorldBox(len,.008,.075,px,baseY,pz,pvBracketMat);
-          addWorldBox(len,webHeight,.008,px,baseY+webHeight/2,pz-.0335,pvBracketMat);
-          addWorldBox(len,.008,.055,px,topY,pz-.006,pvBracketMat);
-          addScrew(modelGroup,px-len*.29,baseY+.002,pz,new THREE.Vector3(0,-1,0),.075);
-          addScrew(modelGroup,px+len*.29,baseY+.002,pz,new THREE.Vector3(0,-1,0),.075);
+        addLocalBox(patWidth,patThickness,len,0,baseBottomOffset+patThickness/2,0);
+        addLocalBox(webThickness,webHeight,len,-(patWidth-webThickness)/2,
+          baseTop+webHeight/2,0);
+        addLocalBox(topWidth,patThickness,len,-(patWidth-topWidth)/2,
+          topSurface-patThickness/2,0);
+
+        // Hai vít bắn xuống xà gồ, đặt gần hai đầu Pat Z.
+        for(const sign of [-1,1]){
+          const z = sign*len*.29;
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.075,8),patMat);
+          shaft.position.set(0,baseBottomOffset-.0375,z);
+          shaft.castShadow=true;pat.add(shaft);
+          const washer = new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.004,12),patMat);
+          washer.position.set(0,baseBottomOffset+.002,z);
+          washer.castShadow=true;pat.add(washer);
+          const head = new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.006,8),patMat);
+          head.position.set(0,baseBottomOffset+.006,z);
+          head.castShadow=true;pat.add(head);
         }
+        modelGroup.add(pat);
       }
     }
   }
