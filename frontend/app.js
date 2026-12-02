@@ -369,6 +369,7 @@ function buildPvMounting(){
           const end=Math.min(start+railStock,railEnd);
           pieces.push({start,end});
           addRailBar(line.axis,start,end,line.fixed);
+          if(end>=railEnd-.001)break;
           // Chồng mí 20 mm tại mối nối để không xuất hiện khe hở giữa hai đầu rail.
           start=end-.02;
         }
