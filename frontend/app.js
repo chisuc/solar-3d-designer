@@ -55,6 +55,9 @@ let sketchClosed = false;
 let orthoEnabled = false;
 let snapEnabled = true;
 let lastSketchPointer = null;
+let measureMode = false;
+let measureStartPoint = null;
+let measureLine = null;
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 const sketchGroup = new THREE.Group(); scene.add(sketchGroup);
@@ -1055,7 +1058,53 @@ renderer.domElement.addEventListener('pointermove',event=>{
   if(!sketchMode||sketchClosed||!sketchPoints.length)return;
   lastSketchPointer=event;
 });
+function roofMeasurementPointFromPointer(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointerNdc.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(pointerNdc,camera);
+  const roofs=[];modelGroup.traverse(obj=>{if(obj.isMesh&&obj.userData.isRoofSurface)roofs.push(obj);});
+  const hits=raycaster.intersectObjects(roofs,false);
+  return hits.length?hits[0].point.clone():null;
+}
+function clearRoofMeasurement(){
+  measureStartPoint=null;
+  if(measureLine){scene.remove(measureLine);measureLine.geometry.dispose();measureLine.material.dispose();measureLine=null;}
+  const status=$('measureStatus');
+  if(status)status.textContent=measureMode?'Đang đo: nhấp điểm đầu trên mái':'Chưa đo khoảng cách';
+}
+function setMeasureMode(enabled){
+  measureMode=enabled;
+  measureStartPoint=null;
+  controls.enabled=!enabled;
+  renderer.domElement.style.cursor=enabled?'crosshair':'grab';
+  $('measureToggle')?.classList.toggle('active',enabled);
+  if(enabled){clearRoofMeasurement();$('measureStatus').textContent='Đang đo: nhấp điểm đầu trên mái';}
+  else if($('measureStatus'))$('measureStatus').textContent='Chưa đo khoảng cách';
+}
 renderer.domElement.addEventListener('click',event=>{
+  if(measureMode){
+    const point=roofMeasurementPointFromPointer(event);
+    if(!point){$('measureStatus').textContent='Hãy nhấp đúng vào bề mặt mái';return;}
+    if(!measureStartPoint){
+      clearRoofMeasurement();
+      measureStartPoint=point;
+      $('measureStatus').textContent='Đã chọn điểm đầu · nhấp điểm cuối';
+      return;
+    }
+    const end=point;
+    const start=measureStartPoint;
+    const distance=start.distanceTo(end)*1000;
+    const dx=Math.abs(end.x-start.x)*1000;
+    const dz=Math.abs(end.z-start.z)*1000;
+    const lift= new THREE.Vector3(0,0.025,0);
+    const geometry=new THREE.BufferGeometry().setFromPoints([start.clone().add(lift),end.clone().add(lift)]);
+    measureLine=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0xff4d5e,linewidth:2}));
+    scene.add(measureLine);
+    $('measureStatus').textContent='Khoảng cách trên mái: '+distance.toFixed(1)+' mm  ·  ΔX: '+dx.toFixed(1)+' mm  ·  ΔZ: '+dz.toFixed(1)+' mm';
+    measureStartPoint=null;
+    setMeasureMode(false);
+    return;
+  }
   if(pvMoveMode){
     const p=roofPointFromPointer(event);
     if(p)moveSelectedPv(p.x,p.z);
@@ -1102,6 +1151,8 @@ $('placeQuickTum')?.addEventListener('click',()=>{
   quickTumPlacement=true;sketchMode=false;controls.enabled=false;renderer.domElement.style.cursor='crosshair';
   $('quickTumStatus').textContent='Đang chờ vị trí: nhấp một điểm trên mái để đặt tum theo kích thước đã nhập';
 });
+$('measureToggle')?.addEventListener('click',()=>setMeasureMode(!measureMode));
+$('measureClear')?.addEventListener('click',clearRoofMeasurement);
 $('parapetEnabled')?.addEventListener('change',buildModel);
 ['parapetThickness','parapetHeight'].forEach(id=>$ (id)?.addEventListener('change',buildModel));
 $('startSketch').addEventListener('click',()=>{sketchPoints=[];sketchClosed=false;orthoEnabled=false;drawSketchPreview();setSketchMode(true);});
