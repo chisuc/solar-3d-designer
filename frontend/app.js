@@ -474,50 +474,61 @@ function buildPvMounting(){
       shape.lineTo(0,patHeight);shape.closePath();
       return new THREE.ExtrudeGeometry(shape,{depth:patLen,bevelEnabled:false,curveSegments:8});
     };
-    const slotGroup=(parent,x,y,z)=>{
-      // Hiển thị rãnh oval 8 x 60 mm trên hai cánh; màu tối mô phỏng lỗ xuyên.
-      const slotLength=.060,slotWidth=.008,slotY=.0007;
-      const bar=new THREE.Mesh(new THREE.BoxGeometry(slotWidth,slotY,slotLength-slotWidth),holeMat);
-      bar.position.set(x,y,z);parent.add(bar);
-      for(const sign of [-1,1]){
-        const cap=new THREE.Mesh(new THREE.CylinderGeometry(slotWidth/2,slotWidth/2,slotY,16),holeMat);
-        cap.position.set(x,y,z+sign*(slotLength-slotWidth)/2);
-        parent.add(cap);
-      }
-    };
+    // Pat Z đặt tại hai cạnh dài của từng tấm PV.
+    // Mỗi cạnh dài có hai điểm đỡ (1/4 và 3/4 chiều dài).
+    // Các cạnh kề nhau trong khe ghép module được gộp thành một hàng Pat Z dùng chung.
+    const supportCandidates=[];
     for(const p of pvPanels){
-      for(const purlinPos of purlinXs){
-        const px=purlinsRunZ?purlinPos:p.x;
-        const pz=purlinsRunZ?p.z:purlinPos;
-        const halfPanelAcross=purlinsRunZ?(p.rotated?p.length:p.width)/2:(p.rotated?p.width:p.length)/2;
-        const across=purlinsRunZ?Math.abs(px-p.x):Math.abs(pz-p.z);
-        if(across>halfPanelAcross+.025)continue;
-        const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
-        const normal=roofNormal(px,pz);
-        const tangent=purlinsRunZ?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
-        tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
-        const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
-        const pat=new THREE.Group();
-        pat.position.set(px,roofTop+baseOffset,pz);
-        pat.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,normal,tangent));
-        const profile=new THREE.Mesh(makePatProfile(),patMat);
-        profile.castShadow=true;profile.receiveShadow=true;pat.add(profile);
-        // Hai rãnh oval trên cánh đáy và hai rãnh trên cánh trên, cách đều theo chiều dài.
-        for(const z of [-.05,.05]){
-          slotGroup(pat,baseWidth/2,thickness+.0004,z);
-          slotGroup(pat,-topWidth/2,patHeight+.0004,z);
+      const longAxis=p.rotated?'x':'z';
+      const edgeAxis=p.rotated?'z':'x';
+      const longHalf=p.length/2;
+      const shortHalf=p.width/2;
+      for(const edgeSide of [-1,1]){
+        const edgeValue=(edgeAxis==='x'?p.x:p.z)+edgeSide*shortHalf;
+        for(const alongSide of [-1,1]){
+          const alongValue=(longAxis==='x'?p.x:p.z)+alongSide*longHalf*.5;
+          const px=edgeAxis==='x'?edgeValue:alongValue;
+          const pz=edgeAxis==='z'?edgeValue:alongValue;
+          supportCandidates.push({px,pz,longAxis,edgeAxis});
         }
-        // Hai vít mô phỏng liên kết cánh đáy xuống xà gồ, đi qua vùng lỗ oval.
-        for(const z of [-.05,.05]){
-          const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.075,8),patMat);
-          shaft.position.set(baseWidth/2,-.0375,z);shaft.castShadow=true;pat.add(shaft);
-          const washer=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.002,16),patMat);
-          washer.position.set(baseWidth/2,thickness+.001,z);pat.add(washer);
-          const head=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.005,8),patMat);
-          head.position.set(baseWidth/2,thickness+.004,z);pat.add(head);
-        }
-        pvMountingGroup.add(pat);
       }
+    }
+    // Gộp các điểm đỡ nằm đối diện nhau qua khe ghép module (khe thông dụng 10–30 mm).
+    const mergedSupports=[];
+    for(const candidate of supportCandidates){
+      const match=mergedSupports.find(item=>
+        item.longAxis===candidate.longAxis &&
+        Math.hypot(item.px-candidate.px,item.pz-candidate.pz)<=.035
+      );
+      if(match){
+        match.px=(match.px+candidate.px)/2;
+        match.pz=(match.pz+candidate.pz)/2;
+        match.count++;
+      }else mergedSupports.push({...candidate,count:1});
+    }
+    for(const support of mergedSupports){
+      const {px,pz,longAxis}=support;
+      const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
+      const normal=roofNormal(px,pz);
+      const tangent=longAxis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
+      tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
+      const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
+      const pat=new THREE.Group();
+      pat.position.set(px,roofTop+baseOffset,pz);
+      pat.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,normal,tangent));
+      const profile=new THREE.Mesh(makePatProfile(),patMat);
+      profile.castShadow=true;profile.receiveShadow=true;pat.add(profile);
+      // Bỏ các thanh màu xám mô phỏng rãnh oval; chỉ giữ thân Pat Z.
+      // Hai vít mô phỏng liên kết cánh đáy xuống xà gồ.
+      for(const z of [-.05,.05]){
+        const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.075,8),patMat);
+        shaft.position.set(baseWidth/2,-.0375,z);shaft.castShadow=true;pat.add(shaft);
+        const washer=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.002,16),patMat);
+        washer.position.set(baseWidth/2,thickness+.001,z);pat.add(washer);
+        const head=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.005,8),patMat);
+        head.position.set(baseWidth/2,thickness+.004,z);pat.add(head);
+      }
+      pvMountingGroup.add(pat);
     }
   }
 }
