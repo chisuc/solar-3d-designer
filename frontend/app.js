@@ -313,7 +313,8 @@ function buildPvMounting(){
     // Rail vuông góc xà gồ, bám theo mặt phẳng nghiêng của mái/PV.
     const pointAt=value=>{
       const x=axis==='x'?value:fixed,z=axis==='x'?fixed:value,n=roofNormal(x,z);
-      return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.115);
+      const panelUndersideOffset=.16*n.y-.0225;
+      return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,panelUndersideOffset-.0225);
     };
     const a=pointAt(start),b=pointAt(end),mid=a.clone().add(b).multiplyScalar(.5);
     const tangent=b.clone().sub(a).normalize();
@@ -355,8 +356,9 @@ function buildPvMounting(){
         for(let i=0;i<pieces.length-1;i++){
           const seam=pieces[i].end,x=line.axis==='x'?seam:line.fixed,z=line.axis==='x'?line.fixed:seam;
           const n=roofNormal(x,z);
-          const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.115);
-          const sleeve=new THREE.Mesh(new THREE.BoxGeometry(.055,.055,.18),pvBracketMat);
+          const panelUndersideOffset=.16*n.y-.0225;
+          const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,panelUndersideOffset-.0225);
+          const sleeve=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,.18),pvBracketMat);
           sleeve.position.copy(center);
           const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
           tangent.addScaledVector(n,-tangent.dot(n)).normalize();
