@@ -359,12 +359,13 @@ function buildPvMounting(){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
       for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.15)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
-        // Chân L đầu/cuối phải nằm trên các xà gồ thực sự nằm dưới tuyến rail.
-        // Không lấy xà gồ ở ngoài phạm vi tấm pin vì sẽ kéo rail lệch khỏi vùng cần đỡ.
+        // Giữ nguyên toàn bộ chiều dài tuyến rail theo mép các module đã ghép.
+        // Chân L chỉ đặt tại xà gồ thực sự nằm dưới tuyến; không dùng vị trí chân
+        // để cắt ngắn tuyến rail (lỗi trước làm mất đoạn đầu rail).
         const runSupports=purlinXs.filter(pos=>pos>=run.lo-.001&&pos<=run.hi+.001);
-        // Cho rail vượt qua tâm chân L đầu/cuối đúng 100 mm.
-        const railStart=runSupports.length?runSupports[0]-.10:run.lo;
-        const railEnd=runSupports.length?runSupports[runSupports.length-1]+.10:run.hi;
+        // Hai đầu rail luôn vượt khỏi đầu/cuối tuyến module 100 mm.
+        const railStart=run.lo-.10;
+        const railEnd=run.hi+.10;
         const pieces=[];
         for(let start=railStart;start<railEnd-.01;){
           const end=Math.min(start+railStock,railEnd);
