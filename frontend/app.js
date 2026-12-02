@@ -475,7 +475,7 @@ function buildPvMounting(){
       return new THREE.ExtrudeGeometry(shape,{depth:patLen,bevelEnabled:false,curveSegments:8});
     };
     // Pat Z đặt tại hai cạnh dài của từng tấm PV.
-    // Mỗi cạnh dài có hai điểm đỡ (1/4 và 3/4 chiều dài).
+    // Mỗi giao điểm giữa cạnh dài PV và đường xà gồ là một điểm đỡ.
     // Các cạnh kề nhau trong khe ghép module được gộp thành một hàng Pat Z dùng chung.
     const supportCandidates=[];
     for(const p of pvPanels){
@@ -485,8 +485,10 @@ function buildPvMounting(){
       const shortHalf=p.width/2;
       for(const edgeSide of [-1,1]){
         const edgeValue=(edgeAxis==='x'?p.x:p.z)+edgeSide*shortHalf;
-        for(const alongSide of [-1,1]){
-          const alongValue=(longAxis==='x'?p.x:p.z)+alongSide*longHalf*.5;
+        for(const purlinPos of purlinXs){
+          const alongValue=purlinPos;
+          const panelLongCenter=longAxis==='x'?p.x:p.z;
+          if(Math.abs(alongValue-panelLongCenter)>longHalf+.025)continue;
           const px=edgeAxis==='x'?edgeValue:alongValue;
           const pz=edgeAxis==='z'?edgeValue:alongValue;
           supportCandidates.push({px,pz,longAxis,edgeAxis});
@@ -510,7 +512,7 @@ function buildPvMounting(){
       const {px,pz,longAxis}=support;
       const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
       const normal=roofNormal(px,pz);
-      const tangent=longAxis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
+      const tangent=purlinsRunZ?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
       tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
       const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
       const pat=new THREE.Group();
