@@ -441,20 +441,20 @@ function placePvPanels(){
   const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
   // Xác định theo HƯỚNG XÀ GỒ, tuyệt đối không gán cố định theo trục nhà:
   // purlinRunsZ=true: xà gồ chạy theo Z; false: xà gồ chạy theo X.
-  const purlinRunsZ = $('purlinDirection')?.value !== 'length';
+  const purlinAxis = $('purlinDirection')?.value === 'length' ? 'x' : 'z';
   const isPatZ = $('pvMounting').value === 'zrail';
-  // Panel mặc định: cạnh ngắn = width (X), cạnh dài = length (Z).
-  // Pat Z: cạnh ngắn PV // xà gồ.
-  // Rail: rail // cạnh ngắn PV và vuông góc xà gồ.
-  // rotated=true hoán đổi cạnh dài/ngắn giữa X và Z.
-  const rotated = isPatZ ? purlinRunsZ : !purlinRunsZ;
+  // panel.width (cạnh ngắn) mặc định nằm theo X; rotated=true chuyển cạnh ngắn sang Z.
+  // Pat Z: cạnh ngắn PV cùng trục với xà gồ.
+  // Rail nhôm: cạnh ngắn PV cùng trục rail, rail vuông góc xà gồ.
+  const shortEdgeAxis = isPatZ ? purlinAxis : (purlinAxis === 'x' ? 'z' : 'x');
+  const rotated = shortEdgeAxis === 'z';
   const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ);
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
-  const purlinLabel=purlinRunsZ?'xà gồ song song chiều rộng nhà (trục Z)':'xà gồ song song chiều dài nhà (trục X)';
+  const purlinLabel=purlinAxis==='z'?'xà gồ chạy theo trục Z (chiều rộng nhà)':'xà gồ chạy theo trục X (chiều dài nhà)';
   const orientation=$('pvMounting').value==='zrail'
-    ? 'Pat Z và cạnh ngắn PV song song xà gồ'
-    : 'Rail nhôm vuông góc xà gồ và song song cạnh ngắn PV';
+    ? 'Pat Z dài '+Math.round(mm('pvPatLength',250)*1000)+' mm, đặt tại giao điểm PV – xà gồ và chạy song song xà gồ'
+    : 'Rail nhôm chạy vuông góc xà gồ, song song cạnh ngắn PV';
   $('pvEditStatus').textContent=$('pvMode').value==='count'&&pvPanels.length<target
     ?'Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm theo hướng kết cấu đã chọn. '+orientation+'.'
     :'Đã bố trí theo phương án '+$('pvMounting').selectedOptions[0].text+'. '+purlinLabel+'. '+orientation+'.';
