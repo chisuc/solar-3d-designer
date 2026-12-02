@@ -361,7 +361,7 @@ function buildPvMounting(){
       for(const run of merged){
         // Chọn các giao điểm rail – xà gồ làm vị trí chân L đầu/cuối.
         // Rail nhô qua tâm chân L 100 mm ở cả hai đầu.
-        const runSupports=purlinXs.filter(pos=>pos>=run.lo-.02&&pos<=run.hi+.02);
+        const runSupports=purlinXs.filter(pos=>pos>=run.lo-.15&&pos<=run.hi+.15);
         const railStart=runSupports.length?Math.min(...runSupports)-.10:run.lo;
         const railEnd=runSupports.length?Math.max(...runSupports)+.10:run.hi;
         const pieces=[];
@@ -369,7 +369,8 @@ function buildPvMounting(){
           const end=Math.min(start+railStock,railEnd);
           pieces.push({start,end});
           addRailBar(line.axis,start,end,line.fixed);
-          start=end;
+          // Chồng mí 20 mm tại mối nối để không xuất hiện khe hở giữa hai đầu rail.
+          start=end-.02;
         }
         // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
         for(let i=0;i<pieces.length-1;i++){
