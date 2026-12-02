@@ -372,8 +372,9 @@ function buildPvMounting(){
           pieces.push({start,end});
           addRailBar(line.axis,start,end,line.fixed);
           if(end>=railEnd-.001)break;
-          // Hai đầu thanh rail chạm khít đầu-đầu; bộ nối 150 mm nằm giữa mối nối.
-          start=end;
+          // Chồng mí kỹ thuật 10 mm để triệt khe hở hiển thị tại mối nối;
+          // bộ nối 150 mm vẫn đặt giữa và ôm qua hai thanh rail.
+          start=end-.01;
         }
         // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
         for(let i=0;i<pieces.length-1;i++){
