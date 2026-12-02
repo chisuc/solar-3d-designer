@@ -1288,7 +1288,10 @@ $('pitch').addEventListener('input', buildModel);
 document.querySelectorAll('.roof-option').forEach(btn => btn.addEventListener('click', () => {
   roofType = btn.dataset.roof;
   document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected', b===btn));
-  buildModel();
+  // Khi đổi loại mái, không giữ nguyên tọa độ PV của mái cũ.
+  // Đặc biệt mái 2 dốc cần tính lại độc lập trên cả hai mặt mái.
+  if (pvPanels.length) placePvPanels();
+  else buildModel();
 }));
 $('topView').addEventListener('click', () => {
   const L = mm('length', 30000), W = mm('width', 15000), H = mm('height', 6000);
