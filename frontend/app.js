@@ -313,10 +313,14 @@ function buildPvMounting(){
       // Cạnh dài PV vuông góc xà gồ; mỗi bát Z có phương dài song song xà gồ.
       const inverseQ=q.clone().invert();
       for(const fixed of purlinPositions){
+        const centerRoofY=roofHeightAt(panel.x,panel.z,L,W,roofY,rise);
+        const crossingRoofY=purlinRunsZ
+          ?roofHeightAt(fixed,panel.z,L,W,roofY,rise)
+          :roofHeightAt(panel.x,fixed,L,W,roofY,rise);
         const worldPoint=purlinRunsZ
-          ?new THREE.Vector3(fixed,panel.z,0)
-          :new THREE.Vector3(panel.x,0,fixed);
-        const localPoint=worldPoint.sub(new THREE.Vector3(panel.x,0,panel.z)).applyQuaternion(inverseQ);
+          ?new THREE.Vector3(fixed-panel.x,crossingRoofY-centerRoofY,0)
+          :new THREE.Vector3(0,crossingRoofY-centerRoofY,fixed-panel.z);
+        const localPoint=worldPoint.applyQuaternion(inverseQ);
         const localZ=localPoint.z;
         if(Math.abs(localZ)>panel.length/2-.04)continue;
         // Ba bát Z dọc theo cạnh ngắn PV, như sơ đồ liên kết bạn gửi.
