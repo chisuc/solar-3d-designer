@@ -10,3 +10,26 @@
 
 /* Latest source commit indicator in the top bar */
 .commit-pill{display:flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid #245b59;border-radius:8px;background:#102b30;color:#79ddc2;text-decoration:none;white-space:nowrap}.commit-pill span{font-size:9px;font-weight:800;letter-spacing:1px;color:#82a99f}.commit-pill code{font:700 12px ui-monospace,SFMono-Regular,Consolas,monospace;color:#8df0d1;letter-spacing:.3px}.commit-pill:hover{border-color:#42b99d;background:#15383a}@media(max-width:700px){.commit-pill{order:3;margin-left:auto;padding:6px 10px}.top-actions{align-items:center}}
+
+/* Thu gọn thuộc tính và bảng kê vật tư */
+.right-panel{display:flex;flex-direction:column;gap:0;min-height:0}
+.right-panel-heading{margin-bottom:10px;flex-shrink:0}
+.collapse-heading{width:100%;display:flex;align-items:center;justify-content:space-between;padding:2px 0;border:0;background:transparent;color:#9fb0c2;font:inherit;font-size:10px;font-weight:800;letter-spacing:1px;text-align:left;cursor:pointer}
+.collapse-heading-right{display:flex;align-items:center;gap:12px;color:#5ed7b7;font-size:15px}
+.right-panel-properties{overflow:auto;min-height:0;padding-bottom:12px}
+.right-panel-properties[hidden]{display:none!important}
+.material-summary{margin-top:4px;padding-top:12px;border-top:1px solid #2b4055;min-height:0;overflow:auto}
+.summary-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#9fb0c2;font-size:10px;letter-spacing:.7px}
+.summary-heading span{font-size:9px;color:#60d7b8;letter-spacing:0;font-weight:600}
+.summary-intro,.summary-empty,.summary-footnote{font-size:9px;line-height:1.6;color:#8fa3b8}
+.calculate-materials{width:100%;margin:5px 0 8px}
+.summary-meta{font-size:9px;line-height:1.7;color:#9db0c3;margin:8px 0}
+.summary-meta strong{color:#65d9b7}
+.material-table{width:100%;border-collapse:collapse;font-size:9px}
+.material-table th,.material-table td{padding:8px 4px;border-bottom:1px solid #293b50;text-align:left}
+.material-table th{color:#8298ae;font-weight:700}
+.material-table td{color:#c6d3df}
+.material-table td:nth-child(2){text-align:right;color:#73dfc2;font-weight:700;font-variant-numeric:tabular-nums}
+.material-table td:last-child{text-align:right;color:#8fa3b8;white-space:nowrap}
+.summary-footnote{margin-top:10px;color:#7e93a8}
+@media(max-width:1050px){.right-panel{display:flex;grid-column:1/-1}.right-panel-properties{display:block}}
