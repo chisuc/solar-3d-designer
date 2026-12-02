@@ -856,9 +856,16 @@ $('deletePv').addEventListener('click',()=>{
     $('pvRailLengthField').hidden=$('pvMounting').value!=='direct';
     $('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
   }
-  // Đổi hướng xà gồ/kiểu gá: cập nhật hướng từng tấm trước, sau đó dựng lại
-  // toàn bộ model một lần để không giữ phụ kiện cũ hoặc sinh phụ kiện trùng.
-  if(id==='purlinDirection'||id==='pvMounting') orientPvPanelsToMounting();
+  // Đổi hướng xà gồ/kiểu gá làm thay đổi footprint và hướng đặt của từng tấm.
+  // Phải tính lại toàn bộ lưới thay vì chỉ xoay tấm tại tâm cũ, tránh chồng lấp
+  // hoặc khoảng hở bất thường; buildModel sẽ xóa phụ kiện cũ trước khi dựng lại.
+  if((id==='purlinDirection'||id==='pvMounting') && pvPanels.length){
+    pvPanels=[];
+    selectedPvId=null;
+    buildModel();
+    placePvPanels();
+    return;
+  }
   buildModel();
 }));
 $('addSiteObject')?.addEventListener('click',()=>{
