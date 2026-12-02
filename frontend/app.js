@@ -349,15 +349,19 @@ function buildPvMounting(){
         const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(center);
         const b=new THREE.Vector3(p.width/2+.025,-.075,localZ).applyQuaternion(q).add(center);
         const axis=Math.abs(b.x-a.x)>=Math.abs(b.z-a.z)?'x':'z';
-        const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2,key=axis+':'+Math.round(fixed*100);
-        if(!railLines.has(key))railLines.set(key,{axis,fixed,segments:[]});
+        const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2;
+        // Gom các đoạn cùng tuyến rail trong sai số 50 mm để tránh tách tuyến
+        // do sai số tọa độ/độ nghiêng giữa các tấm PV.
+        let line=[...railLines.values()].find(item=>item.axis===axis&&Math.abs(item.fixed-fixed)<=.05);
+        if(!line){line={axis,fixed,segments:[]};railLines.set(axis+':'+railLines.size,line);}
+        else line.fixed=(line.fixed+fixed)/2;
         const av=axis==='x'?a.x:a.z,bv=axis==='x'?b.x:b.z;
-        railLines.get(key).segments.push({lo:Math.min(av,bv),hi:Math.max(av,bv)});
+        line.segments.push({lo:Math.min(av,bv),hi:Math.max(av,bv)});
       }
     }
     for(const line of railLines.values()){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
-      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.15)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
+      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.60)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
         // Giữ nguyên toàn bộ chiều dài tuyến rail theo mép các module đã ghép.
         // Chân L chỉ đặt tại xà gồ thực sự nằm dưới tuyến; không dùng vị trí chân
