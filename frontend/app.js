@@ -697,10 +697,11 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
   }
   // Căn mảng về một đầu mái để rail nhô đúng giá trị người dùng nhập,
   // thay vì luôn căn giữa khiến hai đầu rail không theo mép mái.
-  const startX=railMode
+  const railAxis=rotated?'z':'x';
+  const startX=railMode&&railAxis==='x'
     ? -L/2+edge-spanX/2
     : -cursor/2;
-  const startZ=singleGableFace
+  const startZ=(singleGableFace||(railMode&&railAxis==='z'))
     ? W/2-edge-spanZ/2-(rows-1)*(spanZ+gapZ)
     : -(rows*spanZ+(rows-1)*gapZ)/2;
   const result=[];
