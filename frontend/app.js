@@ -693,61 +693,44 @@ function refreshPvStats(){
   $('pvEditStatus').textContent=selectedPvId==null?'Nhấp vào một tấm pin để chọn.':('Đã chọn tấm pin '+(pvPanels.findIndex(p=>p.id===selectedPvId)+1)+'. Bạn có thể di chuyển hoặc xóa.');
   $('cancelMovePv').disabled=!pvMoveMode;
 }
-function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,aisleMode='even',aisleGap=.3){
+function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,aisleMode='even',aisleGap=.3,faceSign=1){
   const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL;
-  // Với mái 2 dốc, chỉ bố trí trên một mặt mái (+Z) trong một lượt.
-  // Không được coi hai mặt mái là một mặt phẳng chữ nhật rồi chia PV qua sống mái.
-  const singleGableFace=roofType==='gable';
-  const faceWidth=singleGableFace?W/2:W;
+  const isGable=roofType==='gable';
+  const faceWidth=isGable?W/2:W;
   const railMode=$('pvMounting')?.value==='direct';
   const requestedOverhang=Math.max(0,Number($('pvRailOverhangTop')?.value)||0,Number($('pvRailOverhangBottom')?.value)||0)/1000;
   const edge=railMode?Math.max(.02,requestedOverhang+.02):.15;
   const rows=Math.max(0,Math.floor((faceWidth-2*edge+gapZ)/(spanZ+gapZ)));
   if(!rows)return [];
-  // Rail nhôm: chừa lối đi theo các dãy pin dọc trục X.
-  // "even": khoảng lối đi lặp giữa từng dãy; "paired": hai dãy kề nhau rồi mới chừa lối đi.
   const usableX=L-2*edge;
-  // Khe ghép module (gapX) luôn được giữ nguyên giữa mọi tấm liền kề.
-  // Lối đi (aisleGap) là một khoảng riêng, chỉ chèn tại ranh giới cụm:
-  // "Cách đều" = một lối đi ở giữa mảng; "Kề nhau" = sau mỗi 2 cột PV.
-  const aisleCountFor = count => aisleMode==='paired'
-    ? Math.floor((count-1)/2)
-    : (aisleMode==='even' && count>1 ? 1 : 0);
-  let cols=0,totalX=0;
+  const aisleCountFor=count=>aisleMode==='paired'?Math.floor((count-1)/2):(aisleMode==='even'&&count>1?1:0);
+  let cols=0;
   for(let count=1;count<=Math.ceil(usableX/spanX)+1;count++){
     const required=count*spanX+(count-1)*gapX+aisleCountFor(count)*aisleGap;
     if(required>usableX+.000001)break;
-    cols=count;totalX=required;
+    cols=count;
   }
   if(!cols)return [];
   const xOffsets=[];let cursor=0;
   for(let col=0;col<cols;col++){
-    xOffsets.push(cursor+spanX/2);
-    cursor+=spanX;
+    xOffsets.push(cursor+spanX/2);cursor+=spanX;
     if(col<cols-1){
       cursor+=gapX;
-      const isAisle=aisleMode==='paired'
-        ? (col+1)%2===0
-        : (aisleMode==='even' && col===Math.floor(cols/2)-1);
+      const isAisle=aisleMode==='paired'?(col+1)%2===0:(aisleMode==='even'&&col===Math.floor(cols/2)-1);
       if(isAisle)cursor+=aisleGap;
     }
   }
-  // Căn mảng về một đầu mái để rail nhô đúng giá trị người dùng nhập,
-  // thay vì luôn căn giữa khiến hai đầu rail không theo mép mái.
-  const railAxis=rotated?'z':'x';
-  const startX=railMode&&railAxis==='x'
-    ? -L/2+edge-spanX/2
-    : -cursor/2;
-  const startZ=(singleGableFace||(railMode&&railAxis==='z'))
-    ? W/2-edge-spanZ/2-(rows-1)*(spanZ+gapZ)
-    : -(rows*spanZ+(rows-1)*gapZ)/2;
+  // Gom phần dư về cùng một đầu mái thay vì căn giữa mảng PV.
+  const startX=-L/2+edge-spanX/2;
+  const outerZ=isGable?W/2:W/2-edge;
+  const startAbsZ=outerZ-spanZ/2-(rows-1)*(spanZ+gapZ);
   const result=[];
-  // Duyệt theo cột trước, từ đầu mái lên cuối mái. Khi người dùng nhập
-  // số lượng nhỏ (ví dụ 3 tấm), hệ thống ưu tiên xếp thành một cột liên tục
-  // thay vì trải ngang thành một hàng như cách duyệt row-major trước đây.
-  for(let col=0;col<cols;col++)for(let r=0;r<rows;r++){
-    const x=startX+xOffsets[col],z=startZ+spanZ/2+r*(spanZ+gapZ);
-    if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
+  for(let col=0;col<cols;col++)for(let row=0;row<rows;row++){
+    const x=startX+xOffsets[col];
+    const absZ=startAbsZ+row*(spanZ+gapZ);
+    const z=isGable?faceSign*absZ:(-W/2+edge+spanZ/2+row*(spanZ+gapZ));
+    if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))
+      result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
   }
   return result;
 }
@@ -781,7 +764,12 @@ function placePvPanels(){
   const rotated = shortEdgeAxis === 'z';
   const aisleMode=$('pvRailAisleMode')?.value||'even';
   const aisleGap=Math.max(0,Number($('pvRailAisleGap')?.value)||300)/1000;
-  const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,$('pvMounting').value==='direct'?aisleMode:'even',$('pvMounting').value==='direct'?aisleGap:0);
+  const faceSigns=roofType==='gable'?[1,-1]:[1];
+  const candidateSets=faceSigns.map(sign=>generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,$('pvMounting').value==='direct'?aisleMode:'even',$('pvMounting').value==='direct'?aisleGap:0,sign));
+  // Khi nhập số lượng, chia luân phiên hai mái; chế độ tối đa sẽ phủ cả hai mặt mái.
+  const candidates=[];
+  for(let i=0;i<Math.max(...candidateSets.map(set=>set.length),0);i++)
+    for(const set of candidateSets)if(set[i])candidates.push(set[i]);
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
   const purlinLabel=purlinAxis==='z'?'xà gồ chạy theo trục Z (chiều rộng nhà)':'xà gồ chạy theo trục X (chiều dài nhà)';
