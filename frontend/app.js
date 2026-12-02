@@ -280,53 +280,60 @@ function makePvPanel(panel) {
   modelGroup.add(mesh);panel.mesh=mesh;
 }
 function buildPvMounting(){
-  const mode = $('pvMounting')?.value || 'zrail';
-  const L=mm('length',30000), W=mm('width',15000), H=mm('height',6000);
+  const mode=$('pvMounting')?.value||'zrail';
+  const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*
     (roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
-  const fixingStep=Math.max(.3,mm('pvBracketSpacing',1200));
+  const purlinRunsZ=$('purlinDirection')?.value!=='length';
+  const purlinSpacing=Math.max(.2,mm('purlinSpacing',1200));
+  const purlinSpan=purlinRunsZ?L:W;
+  const purlinPositions=[];
+  for(let v=-purlinSpan/2;v<purlinSpan/2-.001;v+=purlinSpacing)purlinPositions.push(v);
+  if(!purlinPositions.length||Math.abs(purlinPositions[purlinPositions.length-1]-purlinSpan/2)>.05)
+    purlinPositions.push(purlinSpan/2);
 
   for(const panel of pvPanels){
     const q=panelQuaternion(panel);
     const baseY=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.045;
-    const supportOffset=panel.length*.27;
+    const support=new THREE.Group();
+    const makeBar=(sx,sy,sz,x,y,z,material)=>{
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
+      mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;support.add(mesh);
+    };
 
-    for(const side of [-1,1]){
-      const support=new THREE.Group();
-      const localZ=side*supportOffset;
-      const makeBar=(sx,sy,sz,x,y,z,material)=>{
-        const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
-        mesh.position.set(x,y,z);
-        mesh.castShadow=true;mesh.receiveShadow=true;
-        support.add(mesh);
-      };
-
-      if(mode==='direct'){
-        // RAIL NHÔM: 2 thanh liên tục theo cạnh ngắn module.
-        // Cạnh ngắn song song rail; rail vuông góc với hướng xà gồ.
+    if(mode==='direct'){
+      // RAIL NHÔM: hai thanh chạy theo cạnh ngắn PV, vuông góc hướng xà gồ.
+      for(const side of [-1,1]){
+        const localZ=side*panel.length*.27;
         makeBar(panel.width+.10,.035,.045,0,-.065,localZ,pvRailMat);
-      }else{
-        // PAT Z: 2 thanh Pat Z ngắn theo cạnh ngắn module.
-        // Cạnh ngắn song song xà gồ; không tạo thêm rail nhôm.
-        makeBar(panel.width+.08,.004,.075,0,-.105,localZ,pvBracketMat); // bản đáy
-        makeBar(panel.width+.08,.032,.004,0,-.087,localZ-.0355,pvBracketMat); // bụng
-        makeBar(panel.width+.08,.004,.052,0,-.067,localZ-.010,pvBracketMat); // cánh trên
-
-        // Các vị trí bắt vít/điểm liên kết minh họa trên bản đáy Pat Z.
-        const fixingPositions=[-panel.width/2+.08];
-        for(let d=fixingStep;d<panel.width-.08;d+=fixingStep)
-          fixingPositions.push(-panel.width/2+d);
-        if(panel.width/2-.08-fixingPositions[fixingPositions.length-1]>.18)
-          fixingPositions.push(panel.width/2-.08);
-        for(const x of fixingPositions)
-          makeBar(.055,.009,.085,x,-.112,localZ,pvBracketMat);
       }
-
-      support.position.set(panel.x,baseY,panel.z);
-      support.quaternion.copy(q);
-      modelGroup.add(support);
+    }else{
+      // PAT Z: các bát Z rời, đặt đúng tại giao điểm giữa tấm PV và từng đường xà gồ.
+      // Cạnh dài PV vuông góc xà gồ; mỗi bát Z có phương dài song song xà gồ.
+      const inverseQ=q.clone().invert();
+      for(const fixed of purlinPositions){
+        const worldPoint=purlinRunsZ
+          ?new THREE.Vector3(fixed,panel.z,0)
+          :new THREE.Vector3(panel.x,0,fixed);
+        const localPoint=worldPoint.sub(new THREE.Vector3(panel.x,0,panel.z)).applyQuaternion(inverseQ);
+        const localZ=localPoint.z;
+        if(Math.abs(localZ)>panel.length/2-.04)continue;
+        // Ba bát Z dọc theo cạnh ngắn PV, như sơ đồ liên kết bạn gửi.
+        for(const localX of [-panel.width*.34,0,panel.width*.34]){
+          const zOffset=localZ;
+          // Bản đáy, bụng đứng và cánh trên tạo hình chữ Z giản lược.
+          makeBar(.12,.004,.065,localX,-.112,zOffset,pvBracketMat);
+          makeBar(.12,.034,.004,localX,-.092,zOffset-.0305,pvBracketMat);
+          makeBar(.12,.004,.052,localX,-.071,zOffset-.006,pvBracketMat);
+          // Đế/bản mã bắt vít vào xà gồ.
+          makeBar(.075,.008,.075,localX,-.118,zOffset,pvBracketMat);
+        }
+      }
     }
+    support.position.set(panel.x,baseY,panel.z);
+    support.quaternion.copy(q);
+    modelGroup.add(support);
   }
 }
 function refreshPvStats(){
