@@ -310,13 +310,20 @@ function buildPvMounting(){
   };
   const roofNormal=(x,z)=>roofNormalAt(x,z,L,W,roofY,rise);
   const addRailBar=(axis,start,end,fixed)=>{
-    const mid=(start+end)/2;
-    const x=axis==='x'?mid:fixed,z=axis==='x'?fixed:mid;
-    const y=roofHeightAt(x,z,L,W,roofY,rise)+.105;
-    const length=end-start;
-    const geo=axis==='x'?new THREE.BoxGeometry(length,.045,.045):new THREE.BoxGeometry(.045,.045,length);
-    const rail=new THREE.Mesh(geo,pvRailMat);rail.position.set(x,y,z);
+    // Rail vuông góc xà gồ, bám theo mặt phẳng nghiêng của mái/PV.
+    const pointAt=value=>{
+      const x=axis==='x'?value:fixed,z=axis==='x'?fixed:value,n=roofNormal(x,z);
+      return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.115);
+    };
+    const a=pointAt(start),b=pointAt(end),mid=a.clone().add(b).multiplyScalar(.5);
+    const tangent=b.clone().sub(a).normalize();
+    const normal=roofNormal(mid.x,mid.z);
+    const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
+    const basis=new THREE.Matrix4().makeBasis(localX,normal,tangent);
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(.045,.045,end-start),pvRailMat);
+    rail.position.copy(mid);rail.quaternion.setFromRotationMatrix(basis);
     rail.castShadow=true;rail.receiveShadow=true;modelGroup.add(rail);
+    return rail;
   };
 
   if(mode==='direct'){
@@ -347,9 +354,15 @@ function buildPvMounting(){
         // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
         for(let i=0;i<pieces.length-1;i++){
           const seam=pieces[i].end,x=line.axis==='x'?seam:line.fixed,z=line.axis==='x'?line.fixed:seam;
-          const y=roofHeightAt(x,z,L,W,roofY,rise)+.105;
-          const sleeve=new THREE.Mesh(line.axis==='x'?new THREE.BoxGeometry(.18,.055,.055):new THREE.BoxGeometry(.055,.055,.18),pvBracketMat);
-          sleeve.position.set(x,y,z);sleeve.castShadow=true;modelGroup.add(sleeve);
+          const n=roofNormal(x,z);
+          const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.115);
+          const sleeve=new THREE.Mesh(new THREE.BoxGeometry(.055,.055,.18),pvBracketMat);
+          sleeve.position.copy(center);
+          const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
+          tangent.addScaledVector(n,-tangent.dot(n)).normalize();
+          const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
+          sleeve.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,n,tangent));
+          sleeve.castShadow=true;modelGroup.add(sleeve);
         }
         // Chân L bắt xuống xà gồ; rail được cố định lên cánh đứng của chân L.
         for(const purlinPos of purlinXs){
@@ -453,6 +466,18 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ){
     if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
   }
   return result;
+}
+function orientPvPanelsToMounting(){
+  const purlinAxis = $('purlinDirection')?.value === 'length' ? 'x' : 'z';
+  const shortEdgeAxis = $('pvMounting')?.value === 'zrail'
+    ? purlinAxis
+    : (purlinAxis === 'x' ? 'z' : 'x');
+  const rotated = shortEdgeAxis === 'z';
+  for(const p of pvPanels){
+    p.rotated=rotated;
+    p.spanX=rotated?p.length:p.width;
+    p.spanZ=rotated?p.width:p.length;
+  }
 }
 function placePvPanels(){
   pvPanels.forEach(p=>{if(p.mesh){modelGroup.remove(p.mesh);p.mesh.geometry?.dispose();}});
@@ -829,10 +854,10 @@ $('deletePv').addEventListener('click',()=>{
     $('pvRailLengthField').hidden=$('pvMounting').value!=='direct';
     $('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
   }
-  // Đổi hướng xà gồ hoặc kiểu gá đỡ phải tính lại cả hướng và vị trí các tấm PV.
-  // buildModel() dựng lại mái/xà gồ trước; placePvPanels() tạo lại layout + phụ kiện.
+  // Đổi hướng xà gồ/kiểu gá: cập nhật hướng từng tấm trước, sau đó dựng lại
+  // toàn bộ model một lần để không giữ phụ kiện cũ hoặc sinh phụ kiện trùng.
+  if(id==='purlinDirection'||id==='pvMounting') orientPvPanelsToMounting();
   buildModel();
-  if(pvPanels.length && (id==='purlinDirection'||id==='pvMounting')) placePvPanels();
 }));
 $('addSiteObject')?.addEventListener('click',()=>{
   const kind=$('siteObjectType').value;
