@@ -577,14 +577,30 @@ function refreshPvStats(){
   $('pvEditStatus').textContent=selectedPvId==null?'Nhấp vào một tấm pin để chọn.':('Đã chọn tấm pin '+(pvPanels.findIndex(p=>p.id===selectedPvId)+1)+'. Bạn có thể di chuyển hoặc xóa.');
   $('cancelMovePv').disabled=!pvMoveMode;
 }
-function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ){
+function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,aisleMode='even',aisleGap=.3){
   const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL,edge=.15;
-  const cols=Math.max(0,Math.floor((L-2*edge+gapX)/(spanX+gapX))),rows=Math.max(0,Math.floor((W-2*edge+gapZ)/(spanZ+gapZ)));
-  if(!cols||!rows)return [];
-  const usedX=cols*spanX+(cols-1)*gapX,usedZ=rows*spanZ+(rows-1)*gapZ;
-  const startX=-usedX/2+spanX/2,startZ=-usedZ/2+spanZ/2,result=[];
+  const rows=Math.max(0,Math.floor((W-2*edge+gapZ)/(spanZ+gapZ)));
+  if(!rows)return [];
+  // Rail nhôm: chừa lối đi theo các dãy pin dọc trục X.
+  // "even": khoảng lối đi lặp giữa từng dãy; "paired": hai dãy kề nhau rồi mới chừa lối đi.
+  const pitchX=spanX+gapX, usableX=L-2*edge;
+  const extraAfter=col=>aisleMode==='paired' ? ((col+1)%2===0) : true;
+  let cols=0,totalX=0;
+  while(true){
+    const next=totalX+(cols?gapX:0)+spanX+(cols&&extraAfter(cols-1)?aisleGap:0);
+    if(next>usableX+.000001)break;
+    totalX=next;cols++;
+  }
+  if(!cols)return [];
+  const xOffsets=[];let cursor=0;
+  for(let col=0;col<cols;col++){
+    xOffsets.push(cursor+spanX/2);
+    cursor+=spanX;
+    if(col<cols-1){cursor+=gapX;if(extraAfter(col))cursor+=aisleGap;}
+  }
+  const startX=-cursor/2,startZ=-(rows*spanZ+(rows-1)*gapZ)/2,result=[];
   for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
-    const x=startX+col*(spanX+gapX),z=startZ+r*(spanZ+gapZ);
+    const x=startX+xOffsets[col],z=startZ+spanZ/2+r*(spanZ+gapZ);
     if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
   }
   return result;
@@ -617,7 +633,9 @@ function placePvPanels(){
   // Rail nhôm: cạnh ngắn PV cùng trục rail, rail vuông góc xà gồ.
   const shortEdgeAxis = isPatZ ? purlinAxis : (purlinAxis === 'x' ? 'z' : 'x');
   const rotated = shortEdgeAxis === 'z';
-  const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ);
+  const aisleMode=$('pvRailAisleMode')?.value||'even';
+  const aisleGap=Math.max(0,Number($('pvRailAisleGap')?.value)||300)/1000;
+  const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,$('pvMounting').value==='direct'?aisleMode:'even',$('pvMounting').value==='direct'?aisleGap:0);
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
   const purlinLabel=purlinAxis==='z'?'xà gồ chạy theo trục Z (chiều rộng nhà)':'xà gồ chạy theo trục X (chiều dài nhà)';
@@ -987,18 +1005,20 @@ $('deletePv').addEventListener('click',()=>{
 });
 
 ['length','width','height','pitch','projectName','parapetThickness','parapetHeight','pvRailLength','pvRailOverhangTop','pvRailOverhangBottom','pvPatLength'].forEach(id => $(id).addEventListener('change', buildModel));
-['purlinEnabled','purlinDirection','purlinSpacing','pvMounting','pvBracketSpacing','pvRailLength','pvRailOverhangTop','pvRailOverhangBottom','pvPatLength'].forEach(id => $(id)?.addEventListener('change',()=>{
+['purlinEnabled','purlinDirection','purlinSpacing','pvMounting','pvBracketSpacing','pvRailLength','pvRailOverhangTop','pvRailOverhangBottom','pvRailAisleMode','pvRailAisleGap','pvPatLength'].forEach(id => $(id)?.addEventListener('change',()=>{
   if(id==='pvMounting'){
     $('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
     $('pvRailLengthField').hidden=$('pvMounting').value!=='direct';
     $('pvRailOverhangTopField').hidden=$('pvMounting').value!=='direct';
     $('pvRailOverhangBottomField').hidden=$('pvMounting').value!=='direct';
+    $('pvRailAisleModeField').hidden=$('pvMounting').value!=='direct';
+    $('pvRailAisleGapField').hidden=$('pvMounting').value!=='direct';
     $('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
   }
   // Đổi hướng xà gồ/kiểu gá làm thay đổi footprint và hướng đặt của từng tấm.
   // Phải tính lại toàn bộ lưới thay vì chỉ xoay tấm tại tâm cũ, tránh chồng lấp
   // hoặc khoảng hở bất thường; buildModel sẽ xóa phụ kiện cũ trước khi dựng lại.
-  if((id==='purlinDirection'||id==='pvMounting') && pvPanels.length){
+  if((id==='purlinDirection'||id==='pvMounting'||id==='pvRailAisleMode'||id==='pvRailAisleGap') && pvPanels.length){
     pvPanels=[];
     selectedPvId=null;
     buildModel();
@@ -1073,7 +1093,7 @@ function currentProject() {
       spacing_mm:Number($('purlinSpacing').value)
     },
     parapet: { enabled:$('parapetEnabled').checked, thickness_mm:Number($('parapetThickness').value), height_mm:Number($('parapetHeight').value) },
-    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_x_mm:Number($('pvGapX').value), gap_z_mm:Number($('pvGapZ').value), mounting:$('pvMounting').value, bracket_spacing_mm:Number($('pvBracketSpacing').value), rail_length_mm:Number($('pvRailLength').value), rail_overhang_top_mm:Number($('pvRailOverhangTop').value||150), rail_overhang_bottom_mm:Number($('pvRailOverhangBottom').value||100), pat_length_mm:Number($('pvPatLength').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000),rotated:!!p.rotated})) },
+    pv: { mode:$('pvMode').value, requested_count:Number($('pvCount').value), panel_length_mm:Number($('pvLength').value), panel_width_mm:Number($('pvWidth').value), gap_x_mm:Number($('pvGapX').value), gap_z_mm:Number($('pvGapZ').value), mounting:$('pvMounting').value, bracket_spacing_mm:Number($('pvBracketSpacing').value), rail_length_mm:Number($('pvRailLength').value), rail_overhang_top_mm:Number($('pvRailOverhangTop').value||150), rail_overhang_bottom_mm:Number($('pvRailOverhangBottom').value||100), rail_aisle_mode:$('pvRailAisleMode').value, rail_aisle_gap_mm:Number($('pvRailAisleGap').value||300), pat_length_mm:Number($('pvPatLength').value), panels:pvPanels.map(p=>({x_mm:Math.round(p.x*1000),z_mm:Math.round(p.z*1000),length_mm:Math.round(p.length*1000),width_mm:Math.round(p.width*1000),rotated:!!p.rotated})) },
     units: 'mm',
     note: 'Phase 1 conceptual massing. Photo files are reference-only and are not embedded in this JSON.'
   };
@@ -1113,7 +1133,7 @@ $('loadInput').addEventListener('change', async (event) => {
     const pv=project.pv||{};
     $('pvMode').value=pv.mode||'max';$('pvCount').value=pv.requested_count||100;
     $('pvCountField').hidden=$('pvMode').value!=='count';
-    $('pvLength').value=pv.panel_length_mm||2382;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGapX').value=pv.gap_x_mm??pv.gap_mm??20;$('pvGapZ').value=pv.gap_z_mm??pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';$('pvRailLength').value=pv.rail_length_mm||4200;$('pvRailOverhangTop').value=pv.rail_overhang_top_mm??150;$('pvRailOverhangBottom').value=pv.rail_overhang_bottom_mm??100;$('pvPatLength').value=pv.pat_length_mm||300;$('pvRailLengthField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangTopField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangBottomField').hidden=$('pvMounting').value!=='direct';$('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
+    $('pvLength').value=pv.panel_length_mm||2382;$('pvWidth').value=pv.panel_width_mm||1134;$('pvGapX').value=pv.gap_x_mm??pv.gap_mm??20;$('pvGapZ').value=pv.gap_z_mm??pv.gap_mm??20;$('pvMounting').value=pv.mounting||'zrail';$('pvBracketSpacing').value=pv.bracket_spacing_mm||1200;$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';$('pvRailLength').value=pv.rail_length_mm||4200;$('pvRailOverhangTop').value=pv.rail_overhang_top_mm??150;$('pvRailOverhangBottom').value=pv.rail_overhang_bottom_mm??100;$('pvRailAisleMode').value=pv.rail_aisle_mode||'even';$('pvRailAisleGap').value=pv.rail_aisle_gap_mm??'';$('pvPatLength').value=pv.pat_length_mm||300;$('pvRailLengthField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangTopField').hidden=$('pvMounting').value!=='direct';$('pvRailOverhangBottomField').hidden=$('pvMounting').value!=='direct';$('pvRailAisleModeField').hidden=$('pvMounting').value!=='direct';$('pvRailAisleGapField').hidden=$('pvMounting').value!=='direct';$('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
     document.querySelectorAll('.roof-option').forEach(b => b.classList.toggle('selected',b.dataset.roof===roofType));
     buildModel();
     if(Array.isArray(pv.panels)&&pv.panels.length){
