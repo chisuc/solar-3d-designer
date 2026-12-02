@@ -163,18 +163,30 @@
     </section>
 
     <aside class="panel right-panel">
-      <div class="panel-heading"><span>THUỘC TÍNH MÔ HÌNH</span><span class="step">02</span></div>
-      <div class="object-card"><div class="object-cube">▰</div><div><strong id="objectTitle">Khối nhà</strong><small>Building envelope</small></div></div>
-      <div class="section-label">THÔNG SỐ TỔNG HỢP</div>
-      <div class="stat-row"><span>Diện tích mặt bằng</span><strong id="floorArea">450,0 m²</strong></div>
-      <div class="stat-row"><span>Diện tích mái ước tính</span><strong id="roofArea">456,9 m²</strong></div>
-      <div class="stat-row"><span>Loại mái</span><strong id="roofSummary">Mái 2 dốc</strong></div>
-      <div class="stat-row"><span>Độ dốc</span><strong id="pitchSummary">10°</strong></div>
-      <div class="section-label">CÁC BƯỚC TIẾP THEO</div>
-      <div class="todo-item"><span class="todo-number">03</span><div><strong>Dựng xà gồ & vật cản</strong><small>Vị trí, phương, cao độ, kích thước</small></div><span class="todo-state">Sắp tới</span></div>
-      <div class="todo-item"><span class="todo-number">04</span><div><strong>Bố trí tấm pin PV</strong><small>Tối ưu vùng đặt pin và lối đi</small></div><span class="todo-state">Sắp tới</span></div>
-      <div class="todo-item"><span class="todo-number">05</span><div><strong>Thiết kế kết cấu</strong><small>Rail nhôm, pat Z, khung sắt</small></div><span class="todo-state">Sắp tới</span></div>
-      <div class="warning-note"><strong>Lưu ý kỹ thuật</strong><p>Mô hình hiện tại phục vụ dựng hình và bố trí ý tưởng, chưa phải hồ sơ kiểm tra khả năng chịu lực hoặc phê duyệt kết cấu.</p></div>
+      <div class="panel-heading right-panel-heading">
+        <button id="toggleModelProperties" class="collapse-heading" type="button" aria-expanded="false" aria-controls="modelProperties">
+          <span>THUỘC TÍNH MÔ HÌNH</span><span class="collapse-heading-right"><span class="step">02</span><span id="modelPropertiesChevron">▸</span></span>
+        </button>
+      </div>
+      <div id="modelProperties" class="right-panel-properties" hidden>
+        <div class="object-card"><div class="object-cube">▰</div><div><strong id="objectTitle">Khối nhà</strong><small>Building envelope</small></div></div>
+        <div class="section-label">THÔNG SỐ TỔNG HỢP</div>
+        <div class="stat-row"><span>Diện tích mặt bằng</span><strong id="floorArea">450,0 m²</strong></div>
+        <div class="stat-row"><span>Diện tích mái ước tính</span><strong id="roofArea">456,9 m²</strong></div>
+        <div class="stat-row"><span>Loại mái</span><strong id="roofSummary">Mái 2 dốc</strong></div>
+        <div class="stat-row"><span>Độ dốc</span><strong id="pitchSummary">10°</strong></div>
+        <div class="section-label">CÁC BƯỚC TIẾP THEO</div>
+        <div class="todo-item"><span class="todo-number">03</span><div><strong>Dựng xà gồ & vật cản</strong><small>Vị trí, phương, cao độ, kích thước</small></div><span class="todo-state">Sắp tới</span></div>
+        <div class="todo-item"><span class="todo-number">04</span><div><strong>Bố trí tấm pin PV</strong><small>Tối ưu vùng đặt pin và lối đi</small></div><span class="todo-state">Sắp tới</span></div>
+        <div class="todo-item"><span class="todo-number">05</span><div><strong>Thiết kế kết cấu</strong><small>Rail nhôm, pat Z, khung sắt</small></div><span class="todo-state">Sắp tới</span></div>
+        <div class="warning-note"><strong>Lưu ý kỹ thuật</strong><p>Mô hình hiện tại phục vụ dựng hình và bố trí ý tưởng, chưa phải hồ sơ kiểm tra khả năng chịu lực hoặc phê duyệt kết cấu.</p></div>
+      </div>
+      <section class="material-summary">
+        <div class="summary-heading"><strong>BẢNG KÊ VẬT TƯ</strong><span id="materialSummaryStatus">Chưa tính</span></div>
+        <p class="summary-intro">Sau khi hoàn tất bố trí PV và chọn phương án lắp đặt, bấm nút để chốt số lượng.</p>
+        <button id="calculateMaterials" class="btn btn-primary calculate-materials" type="button">Tính khối lượng</button>
+        <div id="materialSummaryContent"><p class="summary-empty">Chưa có bảng kê. Hoàn tất bố trí PV rồi bấm Tính khối lượng.</p></div>
+      </section>
     </aside>
   </main>
   <script type="importmap">
