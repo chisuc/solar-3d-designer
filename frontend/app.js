@@ -280,8 +280,6 @@ function makePvPanel(panel) {
   modelGroup.add(mesh);panel.mesh=mesh;
 }
 function buildPvMounting(){
-  // Kích thước vật tư tiêu chuẩn: Pat Z rời 200–300 mm (mặc định 250),
-  // thanh rail nhôm thương mại dài 4.200 mm.
   const mode=$('pvMounting')?.value||'zrail';
   const railStock=Math.max(1,mm('pvRailLength',4200));
   const patLength=THREE.MathUtils.clamp(mm('pvPatLength',250),.2,.3);
@@ -299,25 +297,40 @@ function buildPvMounting(){
     const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
     m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
   };
-  const addOrientedBar=(length,center,axis,mat,sy=.045,sz=.045)=>{
-    const m=new THREE.Mesh(axis==='x'?new THREE.BoxGeometry(length,sy,sz):new THREE.BoxGeometry(sz,sy,length),mat);
-    m.position.copy(center);m.castShadow=true;m.receiveShadow=true;modelGroup.add(m);
+  const addScrew=(parent,x,y,z,axis=new THREE.Vector3(0,-1,0),length=.075)=>{
+    // Vít bắn tôn dài 75 mm: thân ren giản lược + đầu vít/long đền.
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,length,8),pvBracketMat);
+    shaft.position.set(x,y-length/2,z);
+    shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.clone().negate());
+    shaft.castShadow=true;parent.add(shaft);
+    const washer=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.004,12),pvBracketMat);
+    washer.position.set(x,y-.002,z);washer.castShadow=true;parent.add(washer);
+    const head=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.006,6),pvBracketMat);
+    head.position.set(x,y+.003,z);head.castShadow=true;parent.add(head);
+  };
+  const roofNormal=(x,z)=>roofNormalAt(x,z,L,W,roofY,rise);
+  const addRailBar=(axis,start,end,fixed)=>{
+    const mid=(start+end)/2;
+    const x=axis==='x'?mid:fixed,z=axis==='x'?fixed:mid;
+    const y=roofHeightAt(x,z,L,W,roofY,rise)+.105;
+    const length=end-start;
+    const geo=axis==='x'?new THREE.BoxGeometry(length,.045,.045):new THREE.BoxGeometry(.045,.045,length);
+    const rail=new THREE.Mesh(geo,pvRailMat);rail.position.set(x,y,z);
+    rail.castShadow=true;rail.receiveShadow=true;modelGroup.add(rail);
   };
 
   if(mode==='direct'){
-    // RAIL NHÔM: hai đường rail dưới mỗi dải PV, nối thành tuyến liên tục,
-    // chia theo cây thương mại 4.200 mm; chân đỡ đặt tại giao với xà gồ.
+    // RAIL NHÔM: rail vuông góc xà gồ; mỗi tuyến dùng cây 4.200 mm,
+    // đoạn dư được cắt theo chiều dài cần thiết và nối bằng bộ nối rail.
     const railLines=new Map();
     for(const p of pvPanels){
-      const q=panelQuaternion(p);
-      const centerY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
+      const q=panelQuaternion(p),centerY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
       for(const side of [-1,1]){
         const localZ=side*p.length*.27;
         const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
         const b=new THREE.Vector3(p.width/2+.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
         const axis=Math.abs(b.x-a.x)>=Math.abs(b.z-a.z)?'x':'z';
-        const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2;
-        const key=axis+':'+Math.round(fixed*100);
+        const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2,key=axis+':'+Math.round(fixed*100);
         if(!railLines.has(key))railLines.set(key,{axis,fixed,segments:[]});
         const av=axis==='x'?a.x:a.z,bv=axis==='x'?b.x:b.z;
         railLines.get(key).segments.push({lo:Math.min(av,bv),hi:Math.max(av,bv)});
@@ -325,63 +338,61 @@ function buildPvMounting(){
     }
     for(const line of railLines.values()){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
-      for(const seg of sorted){
-        const last=merged[merged.length-1];
-        if(last&&seg.lo<=last.hi+.04)last.hi=Math.max(last.hi,seg.hi);
-        else merged.push({...seg});
-      }
+      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.04)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
-        // Cắt tuyến thành các cây rail 4.200 mm; phần cuối là đoạn cắt theo thực tế.
+        const pieces=[];
         for(let start=run.lo;start<run.hi-.01;start+=railStock){
-          const end=Math.min(start+railStock,run.hi),mid=(start+end)/2;
-          const yAt=(v)=>{
-            const x=line.axis==='x'?v:line.fixed,z=line.axis==='x'?line.fixed:v;
-            return roofHeightAt(x,z,L,W,roofY,rise)-.03;
-          };
-          const center=new THREE.Vector3(line.axis==='x'?mid:line.fixed,(yAt(start)+yAt(end))/2,line.axis==='x'?line.fixed:mid);
-          addOrientedBar(end-start,center,line.axis,pvRailMat,.045,.045);
-          // Chân đỡ/ke rail tại từng giao điểm với xà gồ.
-          for(const purlinPos of purlinXs){
-            const crossing=line.axis==='x'?purlinPos: purlinPos;
-            if(crossing<start-.02||crossing>end+.02)continue;
-            const x=line.axis==='x'?crossing:line.fixed,z=line.axis==='x'?line.fixed:crossing;
-            const topY=roofHeightAt(x,z,L,W,roofY,rise)-.055;
+          const end=Math.min(start+railStock,run.hi);pieces.push({start,end});addRailBar(line.axis,start,end,line.fixed);
+        }
+        // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
+        for(let i=0;i<pieces.length-1;i++){
+          const seam=pieces[i].end,x=line.axis==='x'?seam:line.fixed,z=line.axis==='x'?line.fixed:seam;
+          const y=roofHeightAt(x,z,L,W,roofY,rise)+.105;
+          const sleeve=new THREE.Mesh(line.axis==='x'?new THREE.BoxGeometry(.18,.055,.055):new THREE.BoxGeometry(.055,.055,.18),pvBracketMat);
+          sleeve.position.set(x,y,z);sleeve.castShadow=true;modelGroup.add(sleeve);
+        }
+        // Chân L bắt xuống xà gồ; rail được cố định lên cánh đứng của chân L.
+        for(const purlinPos of purlinXs){
+          for(const piece of pieces){
+            if(purlinPos<piece.start-.02||purlinPos>piece.end+.02)continue;
+            const x=line.axis==='x'?purlinPos:line.fixed,z=line.axis==='x'?line.fixed:purlinPos;
+            const y=roofHeightAt(x,z,L,W,roofY,rise),n=roofNormal(x,z);
             const foot=new THREE.Group();
-            addBox(foot,.075,.012,.075,0,-.018,0,pvBracketMat);
-            addBox(foot,.035,.045,.035,0,.006,0,pvBracketMat);
-            foot.position.set(x,topY,z);modelGroup.add(foot);
+            addBox(foot,.12,.008,.085,0,.004,0,pvBracketMat); // bản đế chân L
+            addBox(foot,.008,.065,.085,0,.039,-.0385,pvBracketMat); // cánh đứng đỡ rail
+            addScrew(foot,-.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
+            addScrew(foot,.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
+            const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.035,8),pvBracketMat);
+            bolt.rotation.z=Math.PI/2;bolt.position.set(0,.04,-.0385);foot.add(bolt);
+            foot.position.set(x,y,z);foot.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),n);modelGroup.add(foot);
           }
         }
       }
     }
   }else{
-    // PAT Z: chi tiết rời dài 200–300 mm, mặc định 250 mm,
-    // đặt trực tiếp trên xà gồ tại các giao điểm với vùng đỡ của tấm PV.
+    // PAT Z rời 200–300 mm (mặc định 250 mm), bắt trực tiếp lên xà gồ.
+    // Mỗi Pat Z có đúng hai vít bắn tôn dài 75 mm; vít không tích hợp sẵn vào Pat Z.
     for(const p of pvPanels){
-      const q=panelQuaternion(p);
-      const baseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
-      const support=new THREE.Group();
-      const longAxis=purlinsRunZ?'z':'x';
-      const inverse=q.clone().invert();
+      const q=panelQuaternion(p),baseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
+      const support=new THREE.Group(),longAxis=purlinsRunZ?'z':'x',inverse=q.clone().invert();
       for(const pos of purlinXs){
         const world=purlinsRunZ?new THREE.Vector3(pos-p.x,0,0):new THREE.Vector3(0,0,pos-p.z);
-        const local=world.applyQuaternion(inverse);
-        const localAcross=local.x;
-        const panelHalfAcross=p.width/2;
-        if(Math.abs(localAcross)>panelHalfAcross+.03)continue;
+        const local=world.applyQuaternion(inverse),localAcross=local.x;
+        if(Math.abs(localAcross)>p.width/2+.03)continue;
         const worldX=purlinsRunZ?pos:p.x,worldZ=purlinsRunZ?p.z:pos;
-        const roofTop=roofHeightAt(worldX,worldZ,L,W,roofY,rise);
-        const localY=roofTop-baseY-.075;
-        // Bản đế, thân đứng và cánh đỡ trên. Thanh Pat Z ngắn chạy dọc xà gồ.
-        const len=patLength;
+        const roofTop=roofHeightAt(worldX,worldZ,L,W,roofY,rise),localY=roofTop-baseY-.075,len=patLength;
         if(longAxis==='z'){
           addBox(support,.075,.008,len,localAcross,localY-.025,0,pvBracketMat);
           addBox(support,.008,.055,len,localAcross-.0335,localY+.0065,0,pvBracketMat);
           addBox(support,.055,.008,len,localAcross-.006,localY+.038,0,pvBracketMat);
+          addScrew(support,localAcross,localY-.029,-len*.29,new THREE.Vector3(0,-1,0),.075);
+          addScrew(support,localAcross,localY-.029,len*.29,new THREE.Vector3(0,-1,0),.075);
         }else{
           addBox(support,len,.008,.075,0,localY-.025,localAcross,pvBracketMat);
           addBox(support,len,.055,.008,0,localY+.0065,localAcross-.0335,pvBracketMat);
           addBox(support,len,.008,.055,0,localY+.038,localAcross-.006,pvBracketMat);
+          addScrew(support,-len*.29,localY-.029,localAcross,new THREE.Vector3(0,-1,0),.075);
+          addScrew(support,len*.29,localY-.029,localAcross,new THREE.Vector3(0,-1,0),.075);
         }
       }
       support.position.set(p.x,baseY,p.z);support.quaternion.copy(q);modelGroup.add(support);
