@@ -357,11 +357,19 @@ function buildPvMounting(){
     }
     for(const line of railLines.values()){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
-      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.04)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
+      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.15)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
+        // Chọn các giao điểm rail – xà gồ làm vị trí chân L đầu/cuối.
+        // Rail nhô qua tâm chân L 100 mm ở cả hai đầu.
+        const runSupports=purlinXs.filter(pos=>pos>=run.lo-.02&&pos<=run.hi+.02);
+        const railStart=runSupports.length?Math.min(...runSupports)-.10:run.lo;
+        const railEnd=runSupports.length?Math.max(...runSupports)+.10:run.hi;
         const pieces=[];
-        for(let start=run.lo;start<run.hi-.01;start+=railStock){
-          const end=Math.min(start+railStock,run.hi);pieces.push({start,end});addRailBar(line.axis,start,end,line.fixed);
+        for(let start=railStart;start<railEnd-.01;){
+          const end=Math.min(start+railStock,railEnd);
+          pieces.push({start,end});
+          addRailBar(line.axis,start,end,line.fixed);
+          start=end;
         }
         // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
         for(let i=0;i<pieces.length-1;i++){
@@ -385,9 +393,9 @@ function buildPvMounting(){
           }
         }
         // Chân L bắt xuống xà gồ; rail được cố định lên cánh đứng của chân L.
-        for(const purlinPos of purlinXs){
-          for(const piece of pieces){
-            if(purlinPos<piece.start-.02||purlinPos>piece.end+.02)continue;
+        for(const purlinPos of runSupports){
+          if(purlinPos<railStart-.001||purlinPos>railEnd+.001)continue;
+          {
             const x=line.axis==='x'?purlinPos:line.fixed,z=line.axis==='x'?line.fixed:purlinPos;
             const y=roofHeightAt(x,z,L,W,roofY,rise),n=roofNormal(x,z);
             const foot=new THREE.Group();
