@@ -187,8 +187,19 @@ function buildPurlins(L, W, roofY, rise) {
       const y = roofHeightAt(x, z, L, W, roofY, rise) - offset - height/2;
       points.push(new THREE.Vector3(x, y, z));
     }
-    const guidePoints=points.map(point=>point.clone().add(new THREE.Vector3(0,.018,0)));
-    const guide=new THREE.Line(new THREE.BufferGeometry().setFromPoints(guidePoints),new THREE.LineBasicMaterial({color:0xff3434}));
+    // Guide lines are a visual overlay on the OUTSIDE roof face, not the
+    // structural purlin elevation (which intentionally sits below the roof).
+    // Recompute their Y from the roof surface so the red guides remain visible
+    // for mono, gable and hip roofs regardless of the purlin section height.
+    const guidePoints=[];
+    for(let i=0;i<=steps;i++){
+      const q=-run/2+run*i/steps;
+      const x=direction==='width'?p:q;
+      const z=direction==='width'?q:p;
+      const surfaceY=roofHeightAt(x,z,L,W,roofY,rise);
+      guidePoints.push(new THREE.Vector3(x,surfaceY+0.012,z));
+    }
+    const guide=new THREE.Line(new THREE.BufferGeometry().setFromPoints(guidePoints),new THREE.LineBasicMaterial({color:0xff3434,depthTest:false}));
     guide.userData.isPurlinGuide=true;
     purlinGuideGroup.add(guide);
     totalLength += run;
