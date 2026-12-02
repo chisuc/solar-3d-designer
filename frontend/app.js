@@ -15,7 +15,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 viewport.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+controls.enableDamping = false;
+controls.dampingFactor = 0;
 controls.target.set(0, 3, 0);
 controls.maxPolarAngle = Math.PI * 0.49;
 
@@ -48,6 +49,9 @@ let selectedPvId = null;
 let pvMoveMode = false;
 const pvPanelMat = new THREE.MeshStandardMaterial({color:0x173d68,metalness:.35,roughness:.32});
 const pvSelectedMat = new THREE.MeshStandardMaterial({color:0x2ca9a0,metalness:.25,roughness:.3,emissive:0x123b35});
+const pvHoverMat = new THREE.MeshStandardMaterial({color:0x3d9ac4,metalness:.25,roughness:.3,emissive:0x102b3b});
+let pvHoverEnabled = false;
+let hoveredPvId = null;
 let sketchMode = false;
 let quickTumPlacement = false;
 let sketchPoints = [];
@@ -96,7 +100,7 @@ function clearModel() {
     const obj = modelGroup.children[0];
     modelGroup.remove(obj);
     obj.geometry?.dispose();
-    if (obj.material && ![wallMat,roofMat,trimMat,purlinMat,objectMat,pvPanelMat,pvSelectedMat,pvRailMat,pvBracketMat].includes(obj.material)) {
+    if (obj.material && ![wallMat,roofMat,trimMat,purlinMat,objectMat,pvPanelMat,pvSelectedMat,pvHoverMat,pvRailMat,pvBracketMat].includes(obj.material)) {
       if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
       else obj.material.dispose();
     }
@@ -790,6 +794,7 @@ function placePvPanels(){
 }
 function selectPvPanel(id){
   selectedPvId=id;
+  hoveredPvId=null;
   pvPanels.forEach(p=>{if(p.mesh)p.mesh.material=p.id===id?pvSelectedMat:pvPanelMat;});
   refreshPvStats();
 }
@@ -1055,13 +1060,57 @@ function setSketchMode(enabled){
   renderer.domElement.style.cursor=enabled?'crosshair':'grab';
 }
 renderer.domElement.addEventListener('pointermove',event=>{
-  if(!sketchMode||sketchClosed||!sketchPoints.length)return;
-  lastSketchPointer=event;
-});
-function roofMeasurementPointFromPointer(event){
+  if(sketchMode&&!sketchClosed&&sketchPoints.length){lastSketchPointer=event;return;}
+  if(!pvHoverEnabled||measureMode||pvMoveMode||quickTumPlacement)return;
   const rect=renderer.domElement.getBoundingClientRect();
   pointerNdc.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
   raycaster.setFromCamera(pointerNdc,camera);
+  const hits=raycaster.intersectObjects(pvPanels.map(p=>p.mesh).filter(Boolean),false);
+  const nextId=hits.length?hits[0].object.userData.pvPanelId:null;
+  if(nextId===hoveredPvId)return;
+  if(hoveredPvId!=null){
+    const previous=pvPanels.find(p=>p.id===hoveredPvId);
+    if(previous?.mesh)previous.mesh.material=previous.id===selectedPvId?pvSelectedMat:pvPanelMat;
+  }
+  hoveredPvId=nextId;
+  if(nextId!=null){
+    const current=pvPanels.find(p=>p.id===nextId);
+    if(current?.mesh&&nextId!==selectedPvId)current.mesh.material=pvHoverMat;
+  }
+});
+function roofMeasurementPointFromPointer(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const pointer={x:event.clientX,y:event.clientY};
+  pointerNdc.set(((pointer.x-rect.left)/rect.width)*2-1,-((pointer.y-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(pointerNdc,camera);
+
+  // Ưu tiên bắt vào cạnh/đỉnh gần con trỏ nhất của tấm PV.
+  // Tọa độ được nội suy trên cạnh thật trong không gian 3D, không dùng mặt mái bên dưới.
+  let nearest=null;
+  const thresholdPx=34;
+  for(const panel of pvPanels){
+    const mesh=panel.mesh;
+    if(!mesh||!mesh.visible)continue;
+    mesh.updateMatrixWorld(true);
+    const hx=panel.width/2,hz=panel.length/2,hy=.0225;
+    const local=[
+      new THREE.Vector3(-hx,hy,-hz),new THREE.Vector3(hx,hy,-hz),
+      new THREE.Vector3(hx,hy,hz),new THREE.Vector3(-hx,hy,hz)
+    ].map(v=>mesh.localToWorld(v));
+    for(let i=0;i<4;i++){
+      const a=local[i],b=local[(i+1)%4];
+      const candidate=nearestProjectedSegment(pointer,a,b,rect);
+      if(!nearest||candidate.distance<nearest.distance)nearest=candidate;
+    }
+  }
+  if(nearest&&nearest.distance<=thresholdPx)return nearest.point.clone();
+
+  // Nếu nhấp vào mặt tấm PV (không sát cạnh), đo trực tiếp trên mặt tấm.
+  const panelMeshes=pvPanels.map(p=>p.mesh).filter(Boolean);
+  const panelHits=raycaster.intersectObjects(panelMeshes,false);
+  if(panelHits.length)return panelHits[0].point.clone();
+
+  // Cuối cùng mới bắt vào bề mặt mái, hữu ích khi đo khoảng trống từ mái tới PV.
   const roofs=[];modelGroup.traverse(obj=>{if(obj.isMesh&&obj.userData.isRoofSurface)roofs.push(obj);});
   const hits=raycaster.intersectObjects(roofs,false);
   return hits.length?hits[0].point.clone():null;
@@ -1163,6 +1212,11 @@ $('finishSketch').addEventListener('click',()=>{
   const name=$('sketchObjectName').value.trim()||'Đối tượng sketch';
   siteObjects.push({id:Date.now()+Math.random(),kind:$('sketchObjectType').value,name,height,footprint:sketchPoints.map(p=>({x:p.x,y:p.y,z:p.z}))});
   setSketchMode(false);$('sketchObjectName').value='';buildModel();
+});
+$('pvHoverToggle')?.addEventListener('change',event=>{
+  pvHoverEnabled=event.target.checked;
+  hoveredPvId=null;
+  pvPanels.forEach(p=>{if(p.mesh)p.mesh.material=p.id===selectedPvId?pvSelectedMat:pvPanelMat;});
 });
 renderer.domElement.addEventListener('contextmenu',event=>{if(sketchMode)event.preventDefault();});
 function resize() {
