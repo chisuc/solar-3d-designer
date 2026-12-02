@@ -101,7 +101,11 @@
       <label class="field" id="pvBracketSpacingField">Khoảng cách điểm bắt vít Pat Z (mm)
         <input id="pvBracketSpacing" type="number" min="300" max="3000" step="50" value="1200">
       </label>
-      <div class="hint">Chọn một phương án độc lập: Rail nhôm gồm 2 thanh đỡ vuông góc xà gồ; Pat Z gồm 2 thanh Pat Z song song xà gồ, có các điểm bắt vít theo khoảng cách cài đặt. Không tự ghép Rail nhôm vào phương án Pat Z. Mô hình sơ bộ, chưa thay thế bản vẽ liên kết và tính toán chịu lực.</div>
+      <div class="two-col">
+        <label class="field" id="pvRailLengthField">Chiều dài cây rail nhôm (mm)<input id="pvRailLength" type="number" min="1000" max="6000" step="100" value="4200"></label>
+        <label class="field" id="pvPatLengthField">Chiều dài Pat Z (mm)<input id="pvPatLength" type="number" min="200" max="300" step="10" value="250"></label>
+      </div>
+      <div class="hint">Chọn một phương án độc lập: Rail nhôm dùng thanh tiêu chuẩn 4.200 mm, cắt nối theo tuyến; Pat Z là chi tiết rời dài 200–300 mm, mặc định 250 mm, bắt trực tiếp vào xà gồ. Không tự ghép Rail nhôm vào phương án Pat Z. Mô hình sơ bộ, chưa thay thế bản vẽ liên kết và tính toán chịu lực.</div>
       <div class="two-col">
         <button id="generatePv" class="btn btn-primary" type="button">Bố trí pin</button>
         <button id="clearPv" class="btn" type="button">Xóa toàn bộ pin</button>
