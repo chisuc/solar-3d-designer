@@ -488,10 +488,10 @@ function buildPvMounting(){
       const shortHalf=p.width/2;
       for(const edgeSide of [-1,1]){
         const edgeValue=(edgeAxis==='x'?p.x:p.z)+edgeSide*shortHalf;
-        for(const purlinPos of purlinXs){
-          const alongValue=purlinPos;
-          const panelLongCenter=longAxis==='x'?p.x:p.z;
-          if(Math.abs(alongValue-panelLongCenter)>longHalf+.025)continue;
+        // Hai điểm đỡ đặt đối xứng: cách đều hai đầu cạnh ngắn,
+        // tại vị trí 1/4 và 3/4 chiều dài tấm PV.
+        for(const alongSide of [-1,1]){
+          const alongValue=(longAxis==='x'?p.x:p.z)+alongSide*longHalf*.5;
           const px=edgeAxis==='x'?edgeValue:alongValue;
           const pz=edgeAxis==='z'?edgeValue:alongValue;
           supportCandidates.push({px,pz,longAxis,edgeAxis});
@@ -515,7 +515,7 @@ function buildPvMounting(){
       const {px,pz,longAxis}=support;
       const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
       const normal=roofNormal(px,pz);
-      const tangent=purlinsRunZ?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
+      const tangent=longAxis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
       tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
       const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
       const pat=new THREE.Group();
