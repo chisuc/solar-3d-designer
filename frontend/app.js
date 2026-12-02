@@ -370,32 +370,46 @@ function buildPvMounting(){
       }
     }
   }else{
-    // PAT Z rời 200–300 mm (mặc định 250 mm), bắt trực tiếp lên xà gồ.
-    // Mỗi Pat Z có đúng hai vít bắn tôn dài 75 mm; vít không tích hợp sẵn vào Pat Z.
+    // PAT Z: mỗi pat nằm TRÊN một đường xà gồ và chạy SONG SONG với xà gồ.
+    // Không xoay theo local axis của tấm PV: dựng trực tiếp theo trục X/Z thế giới
+    // để tránh đảo hướng khi đổi hướng xà gồ hoặc xoay tấm pin.
     for(const p of pvPanels){
-      const q=panelQuaternion(p),baseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
-      const support=new THREE.Group(),longAxis=purlinsRunZ?'z':'x',inverse=q.clone().invert();
-      for(const pos of purlinXs){
-        const world=purlinsRunZ?new THREE.Vector3(pos-p.x,0,0):new THREE.Vector3(0,0,pos-p.z);
-        const local=world.applyQuaternion(inverse),localAcross=local.x;
-        if(Math.abs(localAcross)>p.width/2+.03)continue;
-        const worldX=purlinsRunZ?pos:p.x,worldZ=purlinsRunZ?p.z:pos;
-        const roofTop=roofHeightAt(worldX,worldZ,L,W,roofY,rise),localY=roofTop-baseY-.075,len=patLength;
-        if(longAxis==='z'){
-          addBox(support,.075,.008,len,localAcross,localY-.025,0,pvBracketMat);
-          addBox(support,.008,.055,len,localAcross-.0335,localY+.0065,0,pvBracketMat);
-          addBox(support,.055,.008,len,localAcross-.006,localY+.038,0,pvBracketMat);
-          addScrew(support,localAcross,localY-.029,-len*.29,new THREE.Vector3(0,-1,0),.075);
-          addScrew(support,localAcross,localY-.029,len*.29,new THREE.Vector3(0,-1,0),.075);
+      const panelBaseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
+      const len=patLength;
+      for(const purlinPos of purlinXs){
+        // Xà gồ chạy Z => từng đường xà gồ có X cố định; Pat Z chạy dọc Z.
+        // Xà gồ chạy X => từng đường xà gồ có Z cố định; Pat Z chạy dọc X.
+        const px=purlinsRunZ?purlinPos:p.x;
+        const pz=purlinsRunZ?p.z:purlinPos;
+        const onPanel=purlinsRunZ
+          ? Math.abs(px-p.x) <= (p.rotated?p.length:p.width)/2 + .025
+          : Math.abs(pz-p.z) <= (p.rotated?p.width:p.length)/2 + .025;
+        if(!onPanel)continue;
+        const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
+        const riseToPanel=panelBaseY-roofHeightAt(p.x,p.z,L,W,roofY,rise);
+        const webHeight=Math.max(.035,riseToPanel-.012);
+        const baseY=roofTop+.006;
+        const topY=roofTop+webHeight;
+        const addWorldBox=(sx,sy,sz,x,y,z,mat)=>{
+          const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+          m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;modelGroup.add(m);
+        };
+        if(purlinsRunZ){
+          // Chân đế nằm trên xà gồ, thân đứng và cánh trên đều song song xà gồ (trục Z).
+          addWorldBox(.075,.008,len,px,baseY,pz,pvBracketMat);
+          addWorldBox(.008,webHeight,len,px-.0335,baseY+webHeight/2,pz,pvBracketMat);
+          addWorldBox(.055,.008,len,px-.006,topY,pz,pvBracketMat);
+          addScrew(modelGroup,px,baseY+.002,pz-len*.29,new THREE.Vector3(0,-1,0),.075);
+          addScrew(modelGroup,px,baseY+.002,pz+len*.29,new THREE.Vector3(0,-1,0),.075);
         }else{
-          addBox(support,len,.008,.075,0,localY-.025,localAcross,pvBracketMat);
-          addBox(support,len,.055,.008,0,localY+.0065,localAcross-.0335,pvBracketMat);
-          addBox(support,len,.008,.055,0,localY+.038,localAcross-.006,pvBracketMat);
-          addScrew(support,-len*.29,localY-.029,localAcross,new THREE.Vector3(0,-1,0),.075);
-          addScrew(support,len*.29,localY-.029,localAcross,new THREE.Vector3(0,-1,0),.075);
+          // Xà gồ chạy X: toàn bộ Pat Z xoay 90 độ và chạy theo trục X.
+          addWorldBox(len,.008,.075,px,baseY,pz,pvBracketMat);
+          addWorldBox(len,webHeight,.008,px,baseY+webHeight/2,pz-.0335,pvBracketMat);
+          addWorldBox(len,.008,.055,px,topY,pz-.006,pvBracketMat);
+          addScrew(modelGroup,px-len*.29,baseY+.002,pz,new THREE.Vector3(0,-1,0),.075);
+          addScrew(modelGroup,px+len*.29,baseY+.002,pz,new THREE.Vector3(0,-1,0),.075);
         }
       }
-      support.position.set(p.x,baseY,p.z);support.quaternion.copy(q);modelGroup.add(support);
     }
   }
 }
