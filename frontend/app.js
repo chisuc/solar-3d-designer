@@ -603,7 +603,7 @@ function renderMaterialSummary(){
   host.innerHTML='<div class="summary-meta">Phương án: <strong>'+s.mountingLabel+'</strong><br>Kích thước PV: '+s.panelLengthMm+' × '+s.panelWidthMm+' mm</div>'+
     '<table class="material-table"><thead><tr><th>Vật tư</th><th>Số lượng</th><th>ĐVT</th></tr></thead><tbody>'+
     rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>').join('')+
-    '</tbody></table><p class="summary-footnote">Số lượng phụ kiện được đếm từ các chi tiết đang dựng trong mô hình 3D. Đây là bảng kê mô hình, cần đối chiếu bản vẽ thi công và quy cách vật tư trước khi đặt hàng.</p>';
+    '</tbody></table><p class="summary-footnote">Kẹp biên và kẹp giữa được tính theo từng dãy PV liên tục: 4 kẹp biên ở hai đầu mỗi dãy và 2 kẹp giữa tại mỗi khe nối giữa hai tấm. Đây là bảng kê mô hình, cần đối chiếu bản vẽ thi công và quy cách vật tư trước khi đặt hàng.</p>';
 }
 function fmtQty(value){return Number(value).toLocaleString('vi-VN',{maximumFractionDigits:1});}
 function calculateMaterialSummary(){
@@ -618,10 +618,42 @@ function calculateMaterialSummary(){
     if(type==='rail'){counts.railCount++;counts.railLengthM+=obj.userData.lengthM||0;}
     else if(type==='railConnector')counts.railConnectorCount++;
     else if(type==='LBracket')counts.lBracketCount++;
-    else if(type==='endClamp')counts.endClampCount++;
-    else if(type==='midClamp')counts.midClampCount++;
     else if(type==='patZ')counts.patCount++;
   });
+  // Kẹp rail nhôm được tính theo từng dãy PV thực tế, không đếm mesh trùng
+  // hoặc coi các cạnh nằm ở hai phía của cùng một tấm là hai đầu dãy.
+  // Mỗi dãy liên tục: 2 đầu x 2 đường rail = 4 kẹp biên;
+  // mỗi khe giữa hai tấm liền kề: 2 đường rail = 2 kẹp giữa.
+  const rowGroups=new Map();
+  for(const p of pvPanels){
+    const rowKey=Math.round(p.x/0.03);
+    if(!rowGroups.has(rowKey))rowGroups.set(rowKey,[]);
+    rowGroups.get(rowKey).push(p);
+  }
+  const expectedGapZ=mm('pvGapZ',20);
+  for(const row of rowGroups.values()){
+    row.sort((a,b)=>a.z-b.z);
+    let segmentPanels=0;
+    const finishSegment=()=>{
+      if(segmentPanels>0)counts.endClampCount+=4;
+      segmentPanels=0;
+    };
+    for(let i=0;i<row.length;i++){
+      segmentPanels++;
+      if(i<row.length-1){
+        const a=row[i],b=row[i+1];
+        const aSpan=a.spanZ??(a.rotated?a.width:a.length);
+        const bSpan=b.spanZ??(b.rotated?b.width:b.length);
+        const actualGap=(b.z-a.z)-(aSpan+bSpan)/2;
+        if(Math.abs(actualGap-expectedGapZ)>.04){
+          finishSegment();
+        }else{
+          counts.midClampCount+=2;
+        }
+      }
+    }
+    finishSegment();
+  }
   const direct=$('pvMounting').value==='direct';
   materialSummarySnapshot={
     mode:direct?'direct':'zrail',
