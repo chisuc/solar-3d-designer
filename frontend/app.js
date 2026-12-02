@@ -512,10 +512,12 @@ function buildPvMounting(){
       }else mergedSupports.push({...candidate,count:1});
     }
     for(const support of mergedSupports){
-      const {px,pz,longAxis}=support;
+      const {px,pz,edgeAxis}=support;
       const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
       const normal=roofNormal(px,pz);
-      const tangent=longAxis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
+      // Pat Z spans across the PV long-edge line (perpendicular to that edge),
+      // so half its length sits under the module and half projects outside for fixing.
+      const tangent=edgeAxis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
       tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
       const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
       const pat=new THREE.Group();
