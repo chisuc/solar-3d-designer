@@ -366,9 +366,9 @@ function buildPvMounting(){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
       for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.60)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
-        // Ba trường hợp bố trí chân L theo tương quan cạnh dài PV và xà gồ:
-        // mép gần xà gồ dùng xà gồ đó; PV nằm giữa hai xà gồ kéo rail tới cây kế;
-        // nếu mép PV phủ qua xà gồ 100–200 mm thì dùng chính xà gồ làm điểm đỡ.
+        // Xác định toàn bộ xà gồ có thể đỡ tuyến rail: gồm xà gồ nằm dưới
+        // vùng PV và xà gồ gần nhất ở hai phía. Rail phải đi qua tâm chân L
+        // ít nhất 80 mm, kể cả khi chân L nằm trên xà gồ ở giữa tuyến.
         const insideSupports=purlinXs.filter(pos=>pos>=run.lo-.001&&pos<=run.hi+.001);
         const beforeSupport=purlinXs.filter(pos=>pos<run.lo-.001).at(-1);
         const afterSupport=purlinXs.find(pos=>pos>run.hi+.001);
@@ -376,17 +376,15 @@ function buildPvMounting(){
           ...(beforeSupport!==undefined?[beforeSupport]:[]),
           ...(afterSupport!==undefined?[afterSupport]:[])
         ].sort((a,b)=>a-b).filter((v,i,a)=>i===0||Math.abs(v-a[i-1])>.001);
-        // Phần nhô là phần rail vượt mép PV; nếu xà gồ gần nhất nằm xa hơn,
-        // kéo rail tới tâm xà gồ để chân L không bị treo ngoài điểm đỡ.
-        const topOverhang=mm('pvRailOverhangTop',150);
-        const bottomOverhang=mm('pvRailOverhangBottom',100);
-        // Rail phải vượt qua tâm chân L 80 mm ở cả hai đầu.
-        // mm() đã đổi thông số nhập từ mm sang mét trước khi cộng tọa độ 3D.
+        const topOverhang=Math.max(0,mm('pvRailOverhangTop',150));
+        const bottomOverhang=Math.max(0,mm('pvRailOverhangBottom',100));
         const footPastCenter=.08;
-        const railStart=Math.min(run.lo-topOverhang,
-          beforeSupport!==undefined?beforeSupport-footPastCenter:Infinity);
-        const railEnd=Math.max(run.hi+bottomOverhang,
-          afterSupport!==undefined?afterSupport+footPastCenter:-Infinity);
+        const firstFoot=runSupports.length?runSupports[0]:run.lo;
+        const lastFoot=runSupports.length?runSupports[runSupports.length-1]:run.hi;
+        // Top/bottom overhang là phần rail nhô khỏi hai cạnh dài của tấm PV.
+        // Luôn cộng theo mét sau khi mm() đổi đơn vị; không thay thế bằng hằng số.
+        const railStart=Math.min(run.lo-topOverhang,firstFoot-footPastCenter);
+        const railEnd=Math.max(run.hi+bottomOverhang,lastFoot+footPastCenter);
         const pieces=[];
         // Cắt cây đầu-đầu chính xác theo chiều dài cây 4.200 mm, không chồng mí,
         // không chừa khe; mối nối tại bội số chiều dài cây tính từ đầu tuyến.
@@ -697,7 +695,10 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
     if(col<cols-1){cursor+=gapX;if(extraAfter(col))cursor+=aisleGap;}
   }
   const startX=-cursor/2,startZ=-(rows*spanZ+(rows-1)*gapZ)/2,result=[];
-  for(let r=0;r<rows;r++)for(let col=0;col<cols;col++){
+  // Duyệt theo cột trước, từ đầu mái lên cuối mái. Khi người dùng nhập
+  // số lượng nhỏ (ví dụ 3 tấm), hệ thống ưu tiên xếp thành một cột liên tục
+  // thay vì trải ngang thành một hàng như cách duyệt row-major trước đây.
+  for(let col=0;col<cols;col++)for(let r=0;r<rows;r++){
     const x=startX+xOffsets[col],z=startZ+spanZ/2+r*(spanZ+gapZ);
     if(pvCandidateValid(x,z,spanX,spanZ,L,W,roofY,rise))result.push({x,z,width:panelW,length:panelL,spanX,spanZ,rotated,id:Date.now()+Math.random()});
   }
