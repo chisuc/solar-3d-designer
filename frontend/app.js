@@ -502,9 +502,11 @@ function buildPvMounting(){
             const oAlong=alongAxis==='x'?o.x:o.z;
             const oAcrossSpan=p.rotated?(o.spanZ??o.width):(o.spanX??o.width);
             const oAlongSpan=p.rotated?(o.spanX??o.length):(o.spanZ??o.length);
-            const alongOverlap=Math.abs(oAlong-centerAlong)<(alongSpan+oAlongSpan)/2-.03;
+            const railAlong=centerAlong+railSide*alongSpan*.27;
+            const railIsOnNeighbor=Math.abs(railAlong-oAlong)<=oAlongSpan/2-.02;
+            const neighborIsOnThisEdge=edgeSide*(oAcross-centerAcross)>0;
             const edgeGap=Math.abs(Math.abs(oAcross-centerAcross)-(acrossSpan+oAcrossSpan)/2);
-            return alongOverlap&&Math.abs(edgeGap-gapAcross)<=.025;
+            return railIsOnNeighbor&&neighborIsOnThisEdge&&Math.abs(edgeGap-gapAcross)<=.025;
           });
           const localAcross=edgeSide*(p.width/2+(neighbor?gapAcross/2:0));
           const world=new THREE.Vector3(localAcross,-.0225,railLocalZ).applyQuaternion(panelQuaternion(p)).add(p.mesh.position);
