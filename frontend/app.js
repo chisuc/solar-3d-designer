@@ -799,7 +799,17 @@ $('deletePv').addEventListener('click',()=>{
 });
 
 ['length','width','height','pitch','projectName','parapetThickness','parapetHeight','pvRailLength','pvPatLength'].forEach(id => $(id).addEventListener('change', buildModel));
-['purlinEnabled','purlinDirection','purlinSpacing','pvMounting','pvBracketSpacing','pvRailLength','pvPatLength'].forEach(id => $(id)?.addEventListener('change',()=>{if(id==='pvMounting'){$('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';$('pvRailLengthField').hidden=$('pvMounting').value!=='direct';$('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';}buildModel();}));
+['purlinEnabled','purlinDirection','purlinSpacing','pvMounting','pvBracketSpacing','pvRailLength','pvPatLength'].forEach(id => $(id)?.addEventListener('change',()=>{
+  if(id==='pvMounting'){
+    $('pvBracketSpacingField').hidden=$('pvMounting').value!=='zrail';
+    $('pvRailLengthField').hidden=$('pvMounting').value!=='direct';
+    $('pvPatLengthField').hidden=$('pvMounting').value!=='zrail';
+  }
+  // Đổi hướng xà gồ hoặc kiểu gá đỡ phải tính lại cả hướng và vị trí các tấm PV.
+  // buildModel() dựng lại mái/xà gồ trước; placePvPanels() tạo lại layout + phụ kiện.
+  buildModel();
+  if(pvPanels.length && (id==='purlinDirection'||id==='pvMounting')) placePvPanels();
+}));
 $('addSiteObject')?.addEventListener('click',()=>{
   const kind=$('siteObjectType').value;
   const name=$('siteObjectName').value.trim() || (kind==='tum'?'Mái tum':'Vật cản');
