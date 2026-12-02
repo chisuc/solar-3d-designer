@@ -344,7 +344,7 @@ function buildPvMounting(){
       for(const side of [-1,1]){
         const localZ=side*p.length*.27;
         const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(center);
-        const b=new THREE.Vector3(p.width/2+.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
+        const b=new THREE.Vector3(p.width/2+.025,-.075,localZ).applyQuaternion(q).add(center);
         const axis=Math.abs(b.x-a.x)>=Math.abs(b.z-a.z)?'x':'z';
         const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2,key=axis+':'+Math.round(fixed*100);
         if(!railLines.has(key))railLines.set(key,{axis,fixed,segments:[]});
@@ -398,8 +398,8 @@ function buildPvMounting(){
     const holeMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:.25,roughness:.75});
     const thickness=.0024,patHeight=.098,baseWidth=.030,topWidth=.028;
     const web=.0024,patLen=THREE.MathUtils.clamp(mm('pvPatLength',200),.2,.3);
-    const pvUndersideOffset=.1355;
-    const baseOffset=pvUndersideOffset-patHeight;
+    const pvUndersideOffset=.0905-.0225;
+    const baseOffset=-.030;
     const makePatProfile=()=>{
       const shape=new THREE.Shape();
       shape.moveTo(0,0);shape.lineTo(baseWidth,0);shape.lineTo(baseWidth,thickness);
