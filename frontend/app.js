@@ -378,7 +378,7 @@ function buildPvMounting(){
     const patWidth = .075;
     const webThickness = .008;
     const topWidth = .055;
-    const pvUndersideOffset = .1375; // mặt dưới tấm PV so với mặt mái tại tâm
+    const pvUndersideOffset = .1355; // bù gốc Pat đặt cao hơn mái 2 mm để mặt cánh trên chạm đáy PV
     const baseBottomOffset = .002;   // khe hở mô hình giữa chân pat và mặt mái
 
     for(const p of pvPanels){
