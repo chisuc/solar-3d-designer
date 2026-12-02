@@ -336,7 +336,7 @@ function buildPvMounting(){
     const rail=new THREE.Mesh(geometry,pvRailMat);
     rail.position.copy(a);rail.quaternion.setFromRotationMatrix(basis);
     rail.castShadow=true;rail.receiveShadow=true;
-    rail.userData.materialType='rail';rail.userData.lengthM=end-start;
+    rail.userData.materialType='rail';rail.userData.lengthM=a.distanceTo(b);
     pvMountingGroup.add(rail);
     return rail;
   };
@@ -381,15 +381,20 @@ function buildPvMounting(){
         const footPastCenter=.08;
         const firstFoot=runSupports.length?runSupports[0]:run.lo;
         const lastFoot=runSupports.length?runSupports[runSupports.length-1]:run.hi;
-        // Top/bottom overhang là phần rail nhô khỏi hai cạnh dài của tấm PV.
-        // Luôn cộng theo mét sau khi mm() đổi đơn vị; không thay thế bằng hằng số.
+        // Phần nhô khỏi hai cạnh dài PV được đọc trực tiếp từ ô nhập (mm).
         const railStart=Math.min(run.lo-topOverhang,firstFoot-footPastCenter);
         const railEnd=Math.max(run.hi+bottomOverhang,lastFoot+footPastCenter);
+        const railMetricPoint=value=>{
+          const x=line.axis==='x'?value:line.fixed,z=line.axis==='x'?line.fixed:value,n=roofNormal(x,z);
+          return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.0905-.0225-.025);
+        };
+        // Tính hệ số chiều dài thực theo mặt mái nghiêng. Mỗi đoạn cắt tối đa
+        // đúng chiều dài cây (ví dụ 4.200 mm), không lấy chiều dài chiếu bằng.
+        const metresPerAxisUnit=railMetricPoint(1).distanceTo(railMetricPoint(0));
+        const stockAxisSpan=railStock/Math.max(metresPerAxisUnit,1e-9);
         const pieces=[];
-        // Cắt cây đầu-đầu chính xác theo chiều dài cây 4.200 mm, không chồng mí,
-        // không chừa khe; mối nối tại bội số chiều dài cây tính từ đầu tuyến.
         for(let start=railStart;start<railEnd-.001;){
-          const end=Math.min(start+railStock,railEnd);
+          const end=Math.min(start+stockAxisSpan,railEnd);
           pieces.push({start,end});
           addRailBar(line.axis,start,end,line.fixed);
           if(end>=railEnd-.001)break;
