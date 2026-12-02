@@ -376,8 +376,8 @@ function buildPvMounting(){
           ...(beforeSupport!==undefined?[beforeSupport]:[]),
           ...(afterSupport!==undefined?[afterSupport]:[])
         ].sort((a,b)=>a-b).filter((v,i,a)=>i===0||Math.abs(v-a[i-1])>.001);
-        const topOverhang=Math.max(0,mm('pvRailOverhangTop',150));
-        const bottomOverhang=Math.max(0,mm('pvRailOverhangBottom',100));
+        const topOverhang=Math.max(0,(Number($('pvRailOverhangTop')?.value)||0)/1000);
+        const bottomOverhang=Math.max(0,(Number($('pvRailOverhangBottom')?.value)||0)/1000);
         const footPastCenter=.08;
         const firstFoot=runSupports.length?runSupports[0]:run.lo;
         const lastFoot=runSupports.length?runSupports[runSupports.length-1]:run.hi;
