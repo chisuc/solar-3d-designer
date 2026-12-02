@@ -463,7 +463,7 @@ function buildPvMounting(){
     const patMat=pvBracketMat;
     const holeMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:.25,roughness:.75});
     const thickness=.0024,patHeight=.098,baseWidth=.030,topWidth=.028;
-    const web=.0024,patLen=THREE.MathUtils.clamp(mm('pvPatLength',200),.2,.3);
+    const web=.0024,patLen=mm('pvPatLength',300);
     const pvUndersideOffset=.0905-.0225;
     const baseOffset=-.030;
     const makePatProfile=()=>{
@@ -472,7 +472,10 @@ function buildPvMounting(){
       shape.lineTo(web,thickness);shape.lineTo(web,patHeight-thickness);
       shape.lineTo(-topWidth,patHeight-thickness);shape.lineTo(-topWidth,patHeight);
       shape.lineTo(0,patHeight);shape.closePath();
-      return new THREE.ExtrudeGeometry(shape,{depth:patLen,bevelEnabled:false,curveSegments:8});
+      const geometry=new THREE.ExtrudeGeometry(shape,{depth:patLen,bevelEnabled:false,curveSegments:8});
+      // Đặt tâm chiều dài Pat Z trùng với đường cạnh dài PV: mỗi đầu chia đều trong/ngoài mép pin.
+      geometry.translate(0,0,-patLen/2);
+      return geometry;
     };
     // Pat Z đặt tại hai cạnh dài của từng tấm PV.
     // Mỗi giao điểm giữa cạnh dài PV và đường xà gồ là một điểm đỡ.
@@ -522,7 +525,7 @@ function buildPvMounting(){
       profile.castShadow=true;profile.receiveShadow=true;pat.add(profile);
       // Bỏ các thanh màu xám mô phỏng rãnh oval; chỉ giữ thân Pat Z.
       // Hai vít mô phỏng liên kết cánh đáy xuống xà gồ.
-      for(const z of [-.05,.05]){
+      for(const z of [-patLen*.25,patLen*.25]){
         const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.075,8),patMat);
         shaft.position.set(baseWidth/2,-.0375,z);shaft.castShadow=true;pat.add(shaft);
         const washer=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.002,16),patMat);
