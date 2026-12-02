@@ -439,20 +439,22 @@ function placePvPanels(){
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18,panelL=mm('pvLength',2382),panelW=mm('pvWidth',1134),gapX=mm('pvGapX',20),gapZ=mm('pvGapZ',20);
   const target=$('pvMode').value==='count'?Math.max(1,Number($('pvCount').value)||1):Infinity;
-  // Hướng tấm pin phụ thuộc hướng xà gồ:
-  // Pat Z: cạnh ngắn PV song song xà gồ.
-  // Rail nhôm: cạnh ngắn PV song song rail, rail vuông góc xà gồ.
-  // "width" nghĩa xà gồ chạy song song chiều rộng nhà (trục Z);
-  // "length" nghĩa xà gồ chạy song song chiều dài nhà (trục X).
-  const purlinRunsZ=$('purlinDirection')?.value!=='length';
-  const rotated=$('pvMounting').value==='zrail' ? purlinRunsZ : !purlinRunsZ;
+  // Xác định theo HƯỚNG XÀ GỒ, tuyệt đối không gán cố định theo trục nhà:
+  // purlinRunsZ=true: xà gồ chạy theo Z; false: xà gồ chạy theo X.
+  const purlinRunsZ = $('purlinDirection')?.value !== 'length';
+  const isPatZ = $('pvMounting').value === 'zrail';
+  // Panel mặc định: cạnh ngắn = width (X), cạnh dài = length (Z).
+  // Pat Z: cạnh ngắn PV // xà gồ.
+  // Rail: rail // cạnh ngắn PV và vuông góc xà gồ.
+  // rotated=true hoán đổi cạnh dài/ngắn giữa X và Z.
+  const rotated = isPatZ ? purlinRunsZ : !purlinRunsZ;
   const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ);
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
-  const purlinLabel=purlinsRunZ?'xà gồ chạy theo chiều rộng nhà (trục Z)':'xà gồ chạy theo chiều dài nhà (trục X)';
+  const purlinLabel=purlinRunsZ?'xà gồ song song chiều rộng nhà (trục Z)':'xà gồ song song chiều dài nhà (trục X)';
   const orientation=$('pvMounting').value==='zrail'
-    ? 'Pat Z chạy song song xà gồ; cạnh ngắn PV song song xà gồ'
-    : 'Rail nhôm chạy vuông góc xà gồ; cạnh ngắn PV song song rail';
+    ? 'Pat Z và cạnh ngắn PV song song xà gồ'
+    : 'Rail nhôm vuông góc xà gồ và song song cạnh ngắn PV';
   $('pvEditStatus').textContent=$('pvMode').value==='count'&&pvPanels.length<target
     ?'Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm theo hướng kết cấu đã chọn. '+orientation+'.'
     :'Đã bố trí theo phương án '+$('pvMounting').selectedOptions[0].text+'. '+purlinLabel+'. '+orientation+'.';
