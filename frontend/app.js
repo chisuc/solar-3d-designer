@@ -36,6 +36,8 @@ const modelGroup = new THREE.Group();
 scene.add(modelGroup);
 let pvPanelGroup = new THREE.Group();
 let pvMountingGroup = new THREE.Group();
+let purlinGuideGroup = new THREE.Group();
+let purlinGuidesVisible = false;
 let pvPanelsVisible = true;
 let materialSummarySnapshot = null;
 let roofType = 'gable';
@@ -185,7 +187,10 @@ function buildPurlins(L, W, roofY, rise) {
       const y = roofHeightAt(x, z, L, W, roofY, rise) - offset - height/2;
       points.push(new THREE.Vector3(x, y, z));
     }
-    addPurlinRun(points, width, height, thickness, profile);
+    const guidePoints=points.map(point=>point.clone().add(new THREE.Vector3(0,.018,0)));
+    const guide=new THREE.Line(new THREE.BufferGeometry().setFromPoints(guidePoints),new THREE.LineBasicMaterial({color:0xff3434}));
+    guide.userData.isPurlinGuide=true;
+    purlinGuideGroup.add(guide);
     totalLength += run;
   }
   return { count: positions.length, length: totalLength };
@@ -456,62 +461,63 @@ function buildPvMounting(){
         }
       }
     }
-    // Kẹp biên và kẹp giữa 6005-T6: dựng theo tiết diện bản vẽ, dài 50 mm / 40 mm.
-    const clampMat=pvBracketMat,placedClampKeys=new Set();
+    // Kẹp biên/kẹp giữa: xác định theo cặp module thực sự kề nhau trên cùng tuyến rail.
+    // Một cặp module chỉ sinh một kẹp giữa tại mỗi rail; mép ngoài chỉ sinh kẹp biên.
+    const clampMat=pvBracketMat,placedClampKeys=new Set(),placedPairKeys=new Set();
     const addProfileClamp=(p,lx,lz,isMid)=>{
       const shape=new THREE.Shape();
       if(isMid){
-        // Kẹp giữa: mặt bằng 40 mm, cao 15 mm, hai cánh đỡ hai khung PV.
         shape.moveTo(0,.011);shape.lineTo(.013,.011);shape.lineTo(.013,.004);
         shape.lineTo(.027,.004);shape.lineTo(.027,.011);shape.lineTo(.04,.011);
         shape.lineTo(.04,.015);shape.lineTo(.024,.015);shape.lineTo(.024,.008);
         shape.lineTo(.016,.008);shape.lineTo(.016,.015);shape.lineTo(0,.015);shape.closePath();
       }else{
-        // Kẹp biên: cao 39 mm, bản đế 20 mm, thành và gờ kẹp 4 mm.
         shape.moveTo(0,0);shape.lineTo(.02,0);shape.lineTo(.02,.004);
         shape.lineTo(.004,.004);shape.lineTo(.004,.035);shape.lineTo(.016,.035);
         shape.lineTo(.016,.039);shape.lineTo(0,.039);shape.closePath();
       }
-      const depth=isMid ? .04 : .05;
-      const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+      const geo=new THREE.ExtrudeGeometry(shape,{depth:isMid?.04:.05,bevelEnabled:false});
       geo.rotateY(Math.PI/2);
       const mesh=new THREE.Mesh(geo,clampMat);
       const q=panelQuaternion(p);
-      const local=new THREE.Vector3(lx,-.0225,lz).applyQuaternion(q);
-      mesh.position.copy(p.mesh.position).add(local);
+      mesh.position.copy(p.mesh.position).add(new THREE.Vector3(lx,-.0225,lz).applyQuaternion(q));
       mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.userData.materialType=isMid?'midClamp':'endClamp';pvMountingGroup.add(mesh);
     };
-    // Xác định kẹp theo trục cạnh ngắn thực tế của module; xử lý đúng cả khi xoay PV.
-    // Mỗi giao điểm rail/cạnh module chỉ sinh đúng một kẹp, không đếm lặp từ hai tấm.
     for(const p of pvPanels){
       const acrossAxis=p.rotated?'z':'x';
       const alongAxis=p.rotated?'x':'z';
       const acrossSpan=p.rotated?(p.spanZ??p.width):(p.spanX??p.width);
       const alongSpan=p.rotated?(p.spanX??p.length):(p.spanZ??p.length);
+      const centerAcross=acrossAxis==='x'?p.x:p.z;
+      const centerAlong=alongAxis==='x'?p.x:p.z;
       const gapAcross=mm(acrossAxis==='x'?'pvGapX':'pvGapZ',20);
       for(const railSide of [-1,1]){
-        const railZ=railSide*p.length*.27;
+        const railLocalZ=railSide*p.length*.27;
         for(const edgeSide of [-1,1]){
-          const centerAcross=acrossAxis==='x'?p.x:p.z;
-          const centerAlong=alongAxis==='x'?p.x:p.z;
+          const edgeAcross=centerAcross+edgeSide*acrossSpan/2;
           const neighbor=pvPanels.find(o=>{
             if(o.id===p.id||!!o.rotated!==!!p.rotated)return false;
             const oAcross=acrossAxis==='x'?o.x:o.z;
             const oAlong=alongAxis==='x'?o.x:o.z;
             const oAcrossSpan=p.rotated?(o.spanZ??o.width):(o.spanX??o.width);
             const oAlongSpan=p.rotated?(o.spanX??o.length):(o.spanZ??o.length);
-            return Math.abs(oAlong-centerAlong)<Math.max(.03,Math.abs(alongSpan-oAlongSpan)/2+.02) &&
-              Math.abs(oAcross-(centerAcross+edgeSide*(acrossSpan+oAcrossSpan)/2+edgeSide*gapAcross))<.035;
+            const alongOverlap=Math.abs(oAlong-centerAlong)<(alongSpan+oAlongSpan)/2-.03;
+            const edgeGap=Math.abs(Math.abs(oAcross-centerAcross)-(acrossSpan+oAcrossSpan)/2);
+            return alongOverlap&&Math.abs(edgeGap-gapAcross)<=.025;
           });
-          const q=panelQuaternion(p);
-          const edgeLocal=edgeSide*(p.width/2+(neighbor?gapAcross/2:0));
-          const worldPoint=new THREE.Vector3(edgeLocal,-.0225,railZ).applyQuaternion(q).add(p.mesh.position);
-          if(neighbor&&p.id>neighbor.id)continue;
-          const key=(neighbor?'M:':'E:')+Math.round(worldPoint.x*1000)+':'+Math.round(worldPoint.z*1000);
-          if(placedClampKeys.has(key))continue;
-          placedClampKeys.add(key);
-          addProfileClamp(p,edgeLocal,railZ,!!neighbor);
+          const localAcross=edgeSide*(p.width/2+(neighbor?gapAcross/2:0));
+          const world=new THREE.Vector3(localAcross,-.0225,railLocalZ).applyQuaternion(panelQuaternion(p)).add(p.mesh.position);
+          const pointKey=Math.round(world.x*1000)+':'+Math.round(world.y*1000)+':'+Math.round(world.z*1000);
+          if(neighbor){
+            const pairKey=[String(p.id),String(neighbor.id)].sort().join('|')+':'+railSide;
+            if(placedPairKeys.has(pairKey))continue;
+            placedPairKeys.add(pairKey);
+          }
+          // Chặn tuyệt đối trường hợp hai lượt duyệt cùng tạo phụ kiện tại một tọa độ.
+          if(placedClampKeys.has(pointKey))continue;
+          placedClampKeys.add(pointKey);
+          addProfileClamp(p,localAcross,railLocalZ,!!neighbor);
         }
       }
     }
@@ -822,6 +828,10 @@ function buildModel() {
   pvMountingGroup = new THREE.Group();
   pvMountingGroup.name = 'PV_MOUNTING_HARDWARE';
   modelGroup.add(pvMountingGroup);
+  purlinGuideGroup = new THREE.Group();
+  purlinGuideGroup.name = 'PURLIN_RED_GUIDES';
+  purlinGuideGroup.visible = purlinGuidesVisible;
+  modelGroup.add(purlinGuideGroup);
   const L = Math.max(2, mm('length', 30000));
   const W = Math.max(2, mm('width', 15000));
   const H = Math.max(2, mm('height', 6000));
@@ -1180,6 +1190,14 @@ $('isoView').addEventListener('click', () => {
 $('gridToggle').addEventListener('click', () => {
   grid.visible = !grid.visible; axes.visible = grid.visible;
   $('gridToggle').classList.toggle('active', grid.visible);
+});
+$('togglePurlinVisibility').addEventListener('click', () => {
+  purlinGuidesVisible = !purlinGuidesVisible;
+  purlinGuideGroup.visible = purlinGuidesVisible;
+  const button=$('togglePurlinVisibility');
+  button.textContent=purlinGuidesVisible?'Ẩn xà gồ':'Hiện xà gồ';
+  button.setAttribute('aria-pressed',String(purlinGuidesVisible));
+  button.classList.toggle('active',purlinGuidesVisible);
 });
 
 $('photoInput').addEventListener('change', (event) => {
