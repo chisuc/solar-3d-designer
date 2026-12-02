@@ -449,10 +449,13 @@ function placePvPanels(){
   const candidates=generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ);
   for(const p of candidates.slice(0,target)){pvPanels.push(p);makePvPanel(p);}
   buildPvMounting();refreshPvStats();
-  const orientation=rotated?'Cạnh ngắn PV song song Pat Z và xà gồ':'Cạnh ngắn PV song song Rail nhôm';
+  const purlinLabel=purlinsRunZ?'xà gồ chạy theo chiều rộng nhà (trục Z)':'xà gồ chạy theo chiều dài nhà (trục X)';
+  const orientation=$('pvMounting').value==='zrail'
+    ? 'Pat Z chạy song song xà gồ; cạnh ngắn PV song song xà gồ'
+    : 'Rail nhôm chạy vuông góc xà gồ; cạnh ngắn PV song song rail';
   $('pvEditStatus').textContent=$('pvMode').value==='count'&&pvPanels.length<target
     ?'Mái chỉ bố trí được '+pvPanels.length+'/'+target+' tấm theo hướng kết cấu đã chọn. '+orientation+'.'
-    :'Đã bố trí theo phương án '+$('pvMounting').selectedOptions[0].text+'. '+orientation+'.';
+    :'Đã bố trí theo phương án '+$('pvMounting').selectedOptions[0].text+'. '+purlinLabel+'. '+orientation+'.';
 }
 function selectPvPanel(id){
   selectedPvId=id;
