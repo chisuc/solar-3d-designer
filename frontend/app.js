@@ -399,12 +399,57 @@ function buildPvMounting(){
             baseHole.position.set(.02,.0065,.02);foot.add(baseHole);
             const slot=new THREE.Mesh(new THREE.BoxGeometry(.009,.0008,.032),new THREE.MeshBasicMaterial({color:0x253344}));
             slot.position.set(.0068,.045,.02);foot.add(slot);
-            foot.position.set(x,z===z?y:y,z);
+            foot.position.set(x,y-.03,z);
             const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
             tangent.addScaledVector(n,-tangent.dot(n)).normalize();
             const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
             foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,n,tangent));
             modelGroup.add(foot);
+          }
+        }
+      }
+    }
+    // Kẹp biên và kẹp giữa 6005-T6: dựng theo tiết diện bản vẽ, dài 50 mm / 40 mm.
+    const clampMat=pvBracketMat,placedClampKeys=new Set();
+    const addProfileClamp=(p,lx,lz,isMid)=>{
+      const shape=new THREE.Shape();
+      if(isMid){
+        // Kẹp giữa: mặt bằng 40 mm, cao 15 mm, hai cánh đỡ hai khung PV.
+        shape.moveTo(0,.011);shape.lineTo(.013,.011);shape.lineTo(.013,.004);
+        shape.lineTo(.027,.004);shape.lineTo(.027,.011);shape.lineTo(.04,.011);
+        shape.lineTo(.04,.015);shape.lineTo(.024,.015);shape.lineTo(.024,.008);
+        shape.lineTo(.016,.008);shape.lineTo(.016,.015);shape.lineTo(0,.015);shape.closePath();
+      }else{
+        // Kẹp biên: cao 39 mm, bản đế 20 mm, thành và gờ kẹp 4 mm.
+        shape.moveTo(0,0);shape.lineTo(.02,0);shape.lineTo(.02,.004);
+        shape.lineTo(.004,.004);shape.lineTo(.004,.035);shape.lineTo(.016,.035);
+        shape.lineTo(.016,.039);shape.lineTo(0,.039);shape.closePath();
+      }
+      const depth=isMid?.04:.05;
+      const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+      geo.rotateY(Math.PI/2);
+      const mesh=new THREE.Mesh(geo,clampMat);
+      const q=panelQuaternion(p);
+      const local=new THREE.Vector3(lx,-.0225,lz).applyQuaternion(q);
+      mesh.position.copy(p.mesh.position).add(local);
+      mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;modelGroup.add(mesh);
+    };
+    const gapAcross=mm('pvGapX',20);
+    for(const p of pvPanels){
+      for(const railSide of [-1,1]){
+        const railZ=railSide*p.length*.27;
+        for(const edgeSide of [-1,1]){
+          const neighbor=pvPanels.find(o=>o.id!==p.id&&Math.abs(o.z-p.z)<.03&&
+            Math.abs(o.x-(p.x+edgeSide*(p.spanX??p.width)+edgeSide*gapAcross))<.035);
+          if(neighbor){
+            if(p.id>neighbor.id)continue;
+            const key='M:'+Math.round((p.x+neighbor.x)*500)+':'+Math.round(p.z*1000)+':'+railSide;
+            if(placedClampKeys.has(key))continue;placedClampKeys.add(key);
+            addProfileClamp(p,edgeSide*(p.width/2+gapAcross/2),railZ,true);
+          }else{
+            const key='E:'+Math.round((p.x+edgeSide*p.width/2)*1000)+':'+Math.round(p.z*1000)+':'+railSide;
+            if(placedClampKeys.has(key))continue;placedClampKeys.add(key);
+            addProfileClamp(p,edgeSide*p.width/2,railZ,false);
           }
         }
       }
