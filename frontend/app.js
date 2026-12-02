@@ -362,8 +362,8 @@ function buildPvMounting(){
         // Chọn các giao điểm rail – xà gồ làm vị trí chân L đầu/cuối.
         // Rail nhô qua tâm chân L 100 mm ở cả hai đầu.
         const runSupports=purlinXs.filter(pos=>pos>=run.lo-.15&&pos<=run.hi+.15);
-        const railStart=runSupports.length?Math.min(...runSupports)-.10:run.lo;
-        const railEnd=runSupports.length?Math.max(...runSupports)+.10:run.hi;
+        const railStart=runSupports.length?Math.min(run.lo,Math.min(...runSupports)-.10):run.lo;
+        const railEnd=runSupports.length?Math.max(run.hi,Math.max(...runSupports)+.10):run.hi;
         const pieces=[];
         for(let start=railStart;start<railEnd-.01;){
           const end=Math.min(start+railStock,railEnd);
