@@ -721,7 +721,10 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
     }
   }
   // Gom phần dư về cùng một đầu mái thay vì căn giữa mảng PV.
-  const startX=-L/2+edge-spanX/2;
+  // xOffsets đo từ mép trái của cụm PV; tọa độ tâm tấm đầu tiên phải cộng nửa bề rộng tấm.
+  // Công thức cũ trừ spanX/2 làm tâm tấm đầu nằm sát mép mái, khiến pvCandidateValid
+  // loại cả cột đầu tiên và kéo theo thiếu rail/kẹp ở biên.
+  const startX=-L/2+edge+spanX/2;
   const outerZ=W/2-edge;
   const startAbsZ=outerZ-spanZ/2-(rows-1)*(spanZ+gapZ);
   const result=[];
