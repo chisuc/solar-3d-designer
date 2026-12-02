@@ -372,9 +372,12 @@ function buildPvMounting(){
         // Xác định toàn bộ xà gồ có thể đỡ tuyến rail: gồm xà gồ nằm dưới
         // vùng PV và xà gồ gần nhất ở hai phía. Rail phải đi qua tâm chân L
         // ít nhất 80 mm, kể cả khi chân L nằm trên xà gồ ở giữa tuyến.
-        const insideSupports=purlinXs.filter(pos=>pos>=run.lo-.001&&pos<=run.hi+.001);
-        const beforeSupport=purlinXs.filter(pos=>pos<run.lo-.001).at(-1);
-        const afterSupport=purlinXs.find(pos=>pos>run.hi+.001);
+        // Không đặt chân L tại xà gồ nằm sát mép mái: rail không thể vượt tâm
+        // chân 80 mm nếu tâm chân đã nằm đúng trên đường biên mái.
+        const usableSupports=purlinXs.filter(pos=>pos>-purlinSpan/2+.08&&pos<purlinSpan/2-.08);
+        const insideSupports=usableSupports.filter(pos=>pos>=run.lo-.001&&pos<=run.hi+.001);
+        const beforeSupport=usableSupports.filter(pos=>pos<run.lo-.001).at(-1);
+        const afterSupport=usableSupports.find(pos=>pos>run.hi+.001);
         const runSupports=[...insideSupports,
           ...(beforeSupport!==undefined?[beforeSupport]:[]),
           ...(afterSupport!==undefined?[afterSupport]:[])
@@ -695,7 +698,7 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
   // Căn mảng về một đầu mái để rail nhô đúng giá trị người dùng nhập,
   // thay vì luôn căn giữa khiến hai đầu rail không theo mép mái.
   const startX=railMode
-    ? -L/2+edge+spanX/2
+    ? -L/2+edge-spanX/2
     : -cursor/2;
   const startZ=singleGableFace
     ? W/2-edge-spanZ/2-(rows-1)*(spanZ+gapZ)
