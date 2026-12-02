@@ -504,10 +504,10 @@ function buildPvMounting(){
           const q=panelQuaternion(p);
           const edgeLocal=edgeSide*(p.width/2+(neighbor?gapAcross/2:0));
           const worldPoint=new THREE.Vector3(edgeLocal,-.0225,railZ).applyQuaternion(q).add(p.mesh.position);
+          if(neighbor&&p.id>neighbor.id)continue;
           const key=(neighbor?'M:':'E:')+Math.round(worldPoint.x*1000)+':'+Math.round(worldPoint.z*1000);
           if(placedClampKeys.has(key))continue;
           placedClampKeys.add(key);
-          if(neighbor&&p.id>neighbor.id)continue;
           addProfileClamp(p,edgeLocal,railZ,!!neighbor);
         }
       }
