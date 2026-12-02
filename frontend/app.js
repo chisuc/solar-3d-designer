@@ -359,17 +359,10 @@ function buildPvMounting(){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
       for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.15)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
-        // Chọn tất cả xà gồ giao với tuyến rail, đồng thời bắt buộc lấy
-        // thêm xà gồ gần nhất ở ngoài mỗi đầu tuyến để có chân L đầu/cuối.
-        const insideSupports=purlinXs.filter(pos=>pos>=run.lo&&pos<=run.hi);
-        const beforeSupport=purlinXs.filter(pos=>pos<run.lo).pop();
-        const afterSupport=purlinXs.find(pos=>pos>run.hi);
-        const runSupports=[
-          ...(beforeSupport!==undefined?[beforeSupport]:[]),
-          ...insideSupports,
-          ...(afterSupport!==undefined?[afterSupport]:[])
-        ].filter((pos,index,arr)=>arr.findIndex(v=>Math.abs(v-pos)<.001)===index).sort((a,b)=>a-b);
-        // Hai đầu rail nhô đúng 100 mm tính từ tâm chân L đầu và cuối.
+        // Chân L đầu/cuối phải nằm trên các xà gồ thực sự nằm dưới tuyến rail.
+        // Không lấy xà gồ ở ngoài phạm vi tấm pin vì sẽ kéo rail lệch khỏi vùng cần đỡ.
+        const runSupports=purlinXs.filter(pos=>pos>=run.lo-.001&&pos<=run.hi+.001);
+        // Cho rail vượt qua tâm chân L đầu/cuối đúng 100 mm.
         const railStart=runSupports.length?runSupports[0]-.10:run.lo;
         const railEnd=runSupports.length?runSupports[runSupports.length-1]+.10:run.hi;
         const pieces=[];
@@ -378,8 +371,8 @@ function buildPvMounting(){
           pieces.push({start,end});
           addRailBar(line.axis,start,end,line.fixed);
           if(end>=railEnd-.001)break;
-          // Chồng mí 20 mm tại mối nối để không xuất hiện khe hở giữa hai đầu rail.
-          start=end-.02;
+          // Hai đầu thanh rail chạm khít đầu-đầu; bộ nối 150 mm nằm giữa mối nối.
+          start=end;
         }
         // Bộ nối rail đặt ôm qua mối nối giữa hai thanh (không thay thế liên kết thực tế).
         for(let i=0;i<pieces.length-1;i++){
