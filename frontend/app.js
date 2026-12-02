@@ -34,6 +34,8 @@ scene.add(axes);
 
 const modelGroup = new THREE.Group();
 scene.add(modelGroup);
+let pvVisualGroup = new THREE.Group();
+let pvVisualsVisible = true;
 let roofType = 'gable';
 let photoUrls = [];
 let siteObjects = [];
@@ -278,7 +280,7 @@ function makePvPanel(panel) {
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(panel.width,.045,panel.length),panel.id===selectedPvId?pvSelectedMat:pvPanelMat);
   mesh.position.copy(panelCenter);mesh.quaternion.copy(panelQuaternion(panel));
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.pvPanelId=panel.id;
-  modelGroup.add(mesh);panel.mesh=mesh;
+  pvVisualGroup.add(mesh);panel.mesh=mesh;
 }
 function buildPvMounting(){
   const mode=$('pvMounting')?.value||'zrail';
@@ -331,7 +333,7 @@ function buildPvMounting(){
     geometry.computeVertexNormals();
     const rail=new THREE.Mesh(geometry,pvRailMat);
     rail.position.copy(a);rail.quaternion.setFromRotationMatrix(basis);
-    rail.castShadow=true;rail.receiveShadow=true;modelGroup.add(rail);
+    rail.castShadow=true;rail.receiveShadow=true;pvVisualGroup.add(rail);
     return rail;
   };
 
@@ -373,12 +375,12 @@ function buildPvMounting(){
           const shape=new THREE.Shape();shape.moveTo(-.0105,-.004);shape.lineTo(.0105,-.004);shape.lineTo(.0105,.004);shape.lineTo(-.0105,.004);shape.closePath();
           const connector=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.15,bevelEnabled:false}),pvBracketMat);
           connector.position.copy(center).addScaledVector(tangent,-.075);connector.quaternion.setFromRotationMatrix(basis);
-          connector.castShadow=true;modelGroup.add(connector);
+          connector.castShadow=true;pvVisualGroup.add(connector);
           const holeMat=new THREE.MeshBasicMaterial({color:0x253344});
           for(const d of [.03,.12]){
             const hole=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.001,16),holeMat);
             hole.position.copy(center).addScaledVector(tangent,d-.075).addScaledVector(n,.0045);
-            hole.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),n);modelGroup.add(hole);
+            hole.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),n);pvVisualGroup.add(hole);
           }
         }
         // Chân L bắt xuống xà gồ; rail được cố định lên cánh đứng của chân L.
@@ -404,7 +406,7 @@ function buildPvMounting(){
             tangent.addScaledVector(n,-tangent.dot(n)).normalize();
             const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
             foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,n,tangent));
-            modelGroup.add(foot);
+            pvVisualGroup.add(foot);
           }
         }
       }
@@ -432,7 +434,7 @@ function buildPvMounting(){
       const q=panelQuaternion(p);
       const local=new THREE.Vector3(lx,-.0225,lz).applyQuaternion(q);
       mesh.position.copy(p.mesh.position).add(local);
-      mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;modelGroup.add(mesh);
+      mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;pvVisualGroup.add(mesh);
     };
     const gapAcross=mm('pvGapX',20);
     for(const p of pvPanels){
@@ -513,7 +515,7 @@ function buildPvMounting(){
           const head=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.005,8),patMat);
           head.position.set(baseWidth/2,thickness+.004,z);pat.add(head);
         }
-        modelGroup.add(pat);
+        pvVisualGroup.add(pat);
       }
     }
   }
@@ -633,6 +635,10 @@ function renderSiteObjectList(){
 }
 function buildModel() {
   clearModel();
+  pvVisualGroup = new THREE.Group();
+  pvVisualGroup.name = 'PV_SYSTEM_VISUALS';
+  pvVisualGroup.visible = pvVisualsVisible;
+  modelGroup.add(pvVisualGroup);
   const L = Math.max(2, mm('length', 30000));
   const W = Math.max(2, mm('width', 15000));
   const H = Math.max(2, mm('height', 6000));
@@ -902,6 +908,16 @@ new ResizeObserver(resize).observe(viewport);
 resize();
 
 $('resetBtn').addEventListener('click', buildModel);
+$('togglePvVisibility').addEventListener('click',()=>{
+  pvVisualsVisible=!pvVisualsVisible;
+  pvVisualGroup.visible=pvVisualsVisible;
+  const button=$('togglePvVisibility');
+  button.textContent=pvVisualsVisible?'Ẩn PV':'Hiện PV';
+  button.title=pvVisualsVisible
+    ?'Ẩn toàn bộ tấm pin và phụ kiện PV để xem mái, xà gồ'
+    :'Hiện lại toàn bộ tấm pin và phụ kiện PV';
+  button.setAttribute('aria-pressed',String(pvVisualsVisible));
+});
 $('pvMode').addEventListener('change',()=>{$('pvCountField').hidden=$('pvMode').value!=='count';});
 $('generatePv').addEventListener('click',()=>{buildModel();placePvPanels();});
 $('clearPv').addEventListener('click',()=>{pvPanels=[];selectedPvId=null;buildModel();refreshPvStats();});
