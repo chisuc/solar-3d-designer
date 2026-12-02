@@ -425,7 +425,7 @@ function buildPvMounting(){
         shape.lineTo(.004,.004);shape.lineTo(.004,.035);shape.lineTo(.016,.035);
         shape.lineTo(.016,.039);shape.lineTo(0,.039);shape.closePath();
       }
-      const depth=isMid?.04:.05;
+      const depth=isMid ? .04 : .05;
       const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
       geo.rotateY(Math.PI/2);
       const mesh=new THREE.Mesh(geo,clampMat);
@@ -440,7 +440,7 @@ function buildPvMounting(){
         const railZ=railSide*p.length*.27;
         for(const edgeSide of [-1,1]){
           const neighbor=pvPanels.find(o=>o.id!==p.id&&Math.abs(o.z-p.z)<.03&&
-            Math.abs(o.x-(p.x+edgeSide*(p.spanX??p.width)+edgeSide*gapAcross))<.035);
+            Math.abs(o.x-(p.x+edgeSide*((p.spanX??p.width)+(o.spanX??o.width))/2+edgeSide*gapAcross))<.035);
           if(neighbor){
             if(p.id>neighbor.id)continue;
             const key='M:'+Math.round((p.x+neighbor.x)*500)+':'+Math.round(p.z*1000)+':'+railSide;
