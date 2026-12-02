@@ -273,7 +273,7 @@ function makePvPanel(panel) {
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
-  const y=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.045;
+  const y=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.16;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(panel.width,.045,panel.length),panel.id===selectedPvId?pvSelectedMat:pvPanelMat);
   mesh.position.set(panel.x,y,panel.z);mesh.quaternion.copy(panelQuaternion(panel));
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.pvPanelId=panel.id;
@@ -324,7 +324,7 @@ function buildPvMounting(){
     // đoạn dư được cắt theo chiều dài cần thiết và nối bằng bộ nối rail.
     const railLines=new Map();
     for(const p of pvPanels){
-      const q=panelQuaternion(p),centerY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
+      const q=panelQuaternion(p),centerY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.16;
       for(const side of [-1,1]){
         const localZ=side*p.length*.27;
         const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
@@ -359,7 +359,7 @@ function buildPvMounting(){
             const y=roofHeightAt(x,z,L,W,roofY,rise),n=roofNormal(x,z);
             const foot=new THREE.Group();
             addBox(foot,.12,.008,.085,0,.004,0,pvBracketMat); // bản đế chân L
-            addBox(foot,.008,.065,.085,0,.039,-.0385,pvBracketMat); // cánh đứng đỡ rail
+            addBox(foot,.008,.095,.085,0,.052,-.0385,pvBracketMat); // cánh đứng đỡ rail, chạm tới đáy rail
             addScrew(foot,-.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
             addScrew(foot,.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
             const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.035,8),pvBracketMat);
@@ -374,7 +374,7 @@ function buildPvMounting(){
     // Không xoay theo local axis của tấm PV: dựng trực tiếp theo trục X/Z thế giới
     // để tránh đảo hướng khi đổi hướng xà gồ hoặc xoay tấm pin.
     for(const p of pvPanels){
-      const panelBaseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.045;
+      const panelBaseY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.16;
       const len=patLength;
       for(const purlinPos of purlinXs){
         // Xà gồ chạy Z => từng đường xà gồ có X cố định; Pat Z chạy dọc Z.
@@ -386,10 +386,10 @@ function buildPvMounting(){
           : Math.abs(pz-p.z) <= (p.rotated?p.width:p.length)/2 + .025;
         if(!onPanel)continue;
         const roofTop=roofHeightAt(px,pz,L,W,roofY,rise);
-        const riseToPanel=panelBaseY-roofHeightAt(p.x,p.z,L,W,roofY,rise);
-        const webHeight=Math.max(.035,riseToPanel-.012);
         const baseY=roofTop+.006;
-        const topY=roofTop+webHeight;
+        // Mặt dưới PV cách mặt mái 137.5 mm; cánh trên Pat Z dừng thấp hơn 3.5 mm.
+        const topY=roofTop+.13;
+        const webHeight=Math.max(.02,topY-.004-baseY);
         const addWorldBox=(sx,sy,sz,x,y,z,mat)=>{
           const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
           m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;modelGroup.add(m);
