@@ -365,13 +365,21 @@ function buildPvMounting(){
           const seam=pieces[i].end,x=line.axis==='x'?seam:line.fixed,z=line.axis==='x'?line.fixed:seam;
           const n=roofNormal(x,z);
           const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.0905-.0225-.025);
-          const sleeve=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,.18),pvBracketMat);
-          sleeve.position.copy(center);
           const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
           tangent.addScaledVector(n,-tangent.dot(n)).normalize();
           const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
-          sleeve.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,n,tangent));
-          sleeve.castShadow=true;modelGroup.add(sleeve);
+          const basis=new THREE.Matrix4().makeBasis(localX,n,tangent);
+          // Thanh nối rail 150 x 21 x 8 mm, hai lỗ cách đầu 30 mm.
+          const shape=new THREE.Shape();shape.moveTo(-.0105,-.004);shape.lineTo(.0105,-.004);shape.lineTo(.0105,.004);shape.lineTo(-.0105,.004);shape.closePath();
+          const connector=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.15,bevelEnabled:false}),pvBracketMat);
+          connector.position.copy(center).addScaledVector(tangent,-.075);connector.quaternion.setFromRotationMatrix(basis);
+          connector.castShadow=true;modelGroup.add(connector);
+          const holeMat=new THREE.MeshBasicMaterial({color:0x253344});
+          for(const d of [.03,.12]){
+            const hole=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.001,16),holeMat);
+            hole.position.copy(center).addScaledVector(tangent,d-.075).addScaledVector(n,.0045);
+            hole.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),n);modelGroup.add(hole);
+          }
         }
         // Chân L bắt xuống xà gồ; rail được cố định lên cánh đứng của chân L.
         for(const purlinPos of purlinXs){
@@ -380,13 +388,23 @@ function buildPvMounting(){
             const x=line.axis==='x'?purlinPos:line.fixed,z=line.axis==='x'?line.fixed:purlinPos;
             const y=roofHeightAt(x,z,L,W,roofY,rise),n=roofNormal(x,z);
             const foot=new THREE.Group();
-            addBox(foot,.12,.008,.085,0,.004,0,pvBracketMat); // bản đế chân L
-            addBox(foot,.008,.095,.085,0,.052,-.0385,pvBracketMat); // cánh đứng đỡ rail, chạm tới đáy rail
-            addScrew(foot,-.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
-            addScrew(foot,.038,.012,.018,new THREE.Vector3(0,-1,0),.075);
-            const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.035,8),pvBracketMat);
-            bolt.rotation.z=Math.PI/2;bolt.position.set(0,.04,-.0385);foot.add(bolt);
-            foot.position.set(x,y,z);foot.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),n);modelGroup.add(foot);
+            // Chân gá L 40 x 80 x 6 mm, chiều dài đùn 40 mm.
+            const shape=new THREE.Shape();
+            shape.moveTo(0,0);shape.lineTo(.04,0);shape.lineTo(.04,.006);
+            shape.lineTo(.006,.006);shape.lineTo(.006,.08);shape.lineTo(0,.08);shape.closePath();
+            const geo=new THREE.ExtrudeGeometry(shape,{depth:.04,bevelEnabled:false});
+            const bracket=new THREE.Mesh(geo,pvBracketMat);bracket.castShadow=true;foot.add(bracket);
+            // Lỗ bắt bulông ở bản đế và rãnh đứng 9 x 40 mm.
+            const baseHole=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.0015,16),new THREE.MeshBasicMaterial({color:0x253344}));
+            baseHole.position.set(.02,.0065,.02);foot.add(baseHole);
+            const slot=new THREE.Mesh(new THREE.BoxGeometry(.009,.0008,.032),new THREE.MeshBasicMaterial({color:0x253344}));
+            slot.position.set(.0068,.045,.02);foot.add(slot);
+            foot.position.set(x,z===z?y:y,z);
+            const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
+            tangent.addScaledVector(n,-tangent.dot(n)).normalize();
+            const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
+            foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,n,tangent));
+            modelGroup.add(foot);
           }
         }
       }
