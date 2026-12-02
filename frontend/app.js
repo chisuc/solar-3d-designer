@@ -359,11 +359,19 @@ function buildPvMounting(){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
       for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.15)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
-        // Chọn các giao điểm rail – xà gồ làm vị trí chân L đầu/cuối.
-        // Rail nhô qua tâm chân L 100 mm ở cả hai đầu.
-        const runSupports=purlinXs.filter(pos=>pos>=run.lo-.15&&pos<=run.hi+.15);
-        const railStart=runSupports.length?Math.min(run.lo,Math.min(...runSupports)-.10):run.lo;
-        const railEnd=runSupports.length?Math.max(run.hi,Math.max(...runSupports)+.10):run.hi;
+        // Chọn tất cả xà gồ giao với tuyến rail, đồng thời bắt buộc lấy
+        // thêm xà gồ gần nhất ở ngoài mỗi đầu tuyến để có chân L đầu/cuối.
+        const insideSupports=purlinXs.filter(pos=>pos>=run.lo&&pos<=run.hi);
+        const beforeSupport=purlinXs.filter(pos=>pos<run.lo).pop();
+        const afterSupport=purlinXs.find(pos=>pos>run.hi);
+        const runSupports=[
+          ...(beforeSupport!==undefined?[beforeSupport]:[]),
+          ...insideSupports,
+          ...(afterSupport!==undefined?[afterSupport]:[])
+        ].filter((pos,index,arr)=>arr.findIndex(v=>Math.abs(v-pos)<.001)===index).sort((a,b)=>a-b);
+        // Hai đầu rail nhô đúng 100 mm tính từ tâm chân L đầu và cuối.
+        const railStart=runSupports.length?runSupports[0]-.10:run.lo;
+        const railEnd=runSupports.length?runSupports[runSupports.length-1]+.10:run.hi;
         const pieces=[];
         for(let start=railStart;start<railEnd-.01;){
           const end=Math.min(start+railStock,railEnd);
