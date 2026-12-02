@@ -273,16 +273,16 @@ function makePvPanel(panel) {
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
-  const y=roofHeightAt(panel.x,panel.z,L,W,roofY,rise)+.16;
+  const normal=roofNormalAt(panel.x,panel.z,L,W,roofY,rise);
+  const panelCenter=new THREE.Vector3(panel.x,roofHeightAt(panel.x,panel.z,L,W,roofY,rise),panel.z).addScaledVector(normal,.0905);
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(panel.width,.045,panel.length),panel.id===selectedPvId?pvSelectedMat:pvPanelMat);
-  mesh.position.set(panel.x,y,panel.z);mesh.quaternion.copy(panelQuaternion(panel));
+  mesh.position.copy(panelCenter);mesh.quaternion.copy(panelQuaternion(panel));
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.pvPanelId=panel.id;
   modelGroup.add(mesh);panel.mesh=mesh;
 }
 function buildPvMounting(){
   const mode=$('pvMounting')?.value||'zrail';
   const railStock=Math.max(1,mm('pvRailLength',4200));
-  const patLength=THREE.MathUtils.clamp(mm('pvPatLength',250),.2,.3);
   const L=mm('length',30000),W=mm('width',15000),H=mm('height',6000);
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
@@ -313,8 +313,8 @@ function buildPvMounting(){
     // Rail vuông góc xà gồ, bám theo mặt phẳng nghiêng của mái/PV.
     const pointAt=value=>{
       const x=axis==='x'?value:fixed,z=axis==='x'?fixed:value,n=roofNormal(x,z);
-      const panelUndersideOffset=.16*n.y-.0225;
-      return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,panelUndersideOffset-.0225);
+      const railCenterOffset=.0905-.0225-.025;
+      return new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,railCenterOffset);
     };
     const a=pointAt(start),b=pointAt(end),mid=a.clone().add(b).multiplyScalar(.5);
     const tangent=b.clone().sub(a).normalize();
@@ -340,10 +340,10 @@ function buildPvMounting(){
     // đoạn dư được cắt theo chiều dài cần thiết và nối bằng bộ nối rail.
     const railLines=new Map();
     for(const p of pvPanels){
-      const q=panelQuaternion(p),centerY=roofHeightAt(p.x,p.z,L,W,roofY,rise)+.16;
+      const q=panelQuaternion(p),center= new THREE.Vector3(p.x,roofHeightAt(p.x,p.z,L,W,roofY,rise),p.z).addScaledVector(roofNormal(p.x,p.z),.0905);
       for(const side of [-1,1]){
         const localZ=side*p.length*.27;
-        const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
+        const a=new THREE.Vector3(-p.width/2-.025,-.075,localZ).applyQuaternion(q).add(center);
         const b=new THREE.Vector3(p.width/2+.025,-.075,localZ).applyQuaternion(q).add(new THREE.Vector3(p.x,centerY,p.z));
         const axis=Math.abs(b.x-a.x)>=Math.abs(b.z-a.z)?'x':'z';
         const fixed=axis==='x'?(a.z+b.z)/2:(a.x+b.x)/2,key=axis+':'+Math.round(fixed*100);
@@ -364,8 +364,7 @@ function buildPvMounting(){
         for(let i=0;i<pieces.length-1;i++){
           const seam=pieces[i].end,x=line.axis==='x'?seam:line.fixed,z=line.axis==='x'?line.fixed:seam;
           const n=roofNormal(x,z);
-          const panelUndersideOffset=.16*n.y-.0225;
-          const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,panelUndersideOffset-.0225);
+          const center=new THREE.Vector3(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.0905-.0225-.025);
           const sleeve=new THREE.Mesh(new THREE.BoxGeometry(.055,.045,.18),pvBracketMat);
           sleeve.position.copy(center);
           const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
@@ -525,7 +524,7 @@ function moveSelectedPv(x,z){
   const rise=Math.tan(THREE.MathUtils.degToRad(Number($('pitch').value)||0))*(roofType==='gable'||roofType==='hip'?W/2:W);
   const roofY=roofType==='mono'?H:H+.18;
   if(!pvCandidateValid(x,z,p.spanX??(p.rotated?p.length:p.width),p.spanZ??(p.rotated?p.width:p.length),L,W,roofY,rise)){ $('pvEditStatus').textContent='Vị trí không hợp lệ hoặc bị vật cản / mép mái. Hãy chọn vị trí khác.';return false;}
-  p.x=x;p.z=z;p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise)+.045,z);p.mesh.quaternion.copy(panelQuaternion(p,x,z));
+  p.x=x;p.z=z;const n=roofNormalAt(x,z,L,W,roofY,rise);p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.0905);p.mesh.quaternion.copy(panelQuaternion(p,x,z));
   pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';refreshPvStats();return true;
 }
 function addParapet(L,W,roofY) {
