@@ -331,7 +331,8 @@ function buildPvMounting(){
     profile.lineTo(-.009,-.025);profile.lineTo(-.009,-.0236);
     profile.lineTo(.0116,-.0236);profile.lineTo(.0116,.0236);
     profile.lineTo(-.013,.0236);profile.closePath();
-    const geometry=new THREE.ExtrudeGeometry(profile,{depth:end-start,bevelEnabled:false,curveSegments:8});
+    // ExtrudeGeometry cần chiều dài thực 3D, không phải chiều dài chiếu bằng trên trục.
+    const geometry=new THREE.ExtrudeGeometry(profile,{depth:a.distanceTo(b),bevelEnabled:false,curveSegments:8});
     geometry.computeVertexNormals();
     const rail=new THREE.Mesh(geometry,pvRailMat);
     rail.position.copy(a);rail.quaternion.setFromRotationMatrix(basis);
@@ -364,7 +365,9 @@ function buildPvMounting(){
     }
     for(const line of railLines.values()){
       const sorted=line.segments.sort((a,b)=>a.lo-b.lo),merged=[];
-      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+.60)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
+      // Chỉ nối các đoạn của module kề nhau; không bắc rail qua lối đi giữa các dãy.
+      const maxJoinGap=Math.max(.04,mm(line.axis==='x'?'pvGapX':'pvGapZ',20)+.025);
+      for(const seg of sorted){const last=merged[merged.length-1];if(last&&seg.lo<=last.hi+maxJoinGap)last.hi=Math.max(last.hi,seg.hi);else merged.push({...seg});}
       for(const run of merged){
         // Xác định toàn bộ xà gồ có thể đỡ tuyến rail: gồm xà gồ nằm dưới
         // vùng PV và xà gồ gần nhất ở hai phía. Rail phải đi qua tâm chân L
@@ -476,23 +479,36 @@ function buildPvMounting(){
       mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.userData.materialType=isMid?'midClamp':'endClamp';pvMountingGroup.add(mesh);
     };
-    const gapAcross=mm('pvGapX',20);
+    // Xác định kẹp theo trục cạnh ngắn thực tế của module; xử lý đúng cả khi xoay PV.
+    // Mỗi giao điểm rail/cạnh module chỉ sinh đúng một kẹp, không đếm lặp từ hai tấm.
     for(const p of pvPanels){
+      const acrossAxis=p.rotated?'z':'x';
+      const alongAxis=p.rotated?'x':'z';
+      const acrossSpan=p.rotated?(p.spanZ??p.width):(p.spanX??p.width);
+      const alongSpan=p.rotated?(p.spanX??p.length):(p.spanZ??p.length);
+      const gapAcross=mm(acrossAxis==='x'?'pvGapX':'pvGapZ',20);
       for(const railSide of [-1,1]){
         const railZ=railSide*p.length*.27;
         for(const edgeSide of [-1,1]){
-          const neighbor=pvPanels.find(o=>o.id!==p.id&&Math.abs(o.z-p.z)<.03&&
-            Math.abs(o.x-(p.x+edgeSide*((p.spanX??p.width)+(o.spanX??o.width))/2+edgeSide*gapAcross))<.035);
-          if(neighbor){
-            if(p.id>neighbor.id)continue;
-            const key='M:'+Math.round((p.x+neighbor.x)*500)+':'+Math.round(p.z*1000)+':'+railSide;
-            if(placedClampKeys.has(key))continue;placedClampKeys.add(key);
-            addProfileClamp(p,edgeSide*(p.width/2+gapAcross/2),railZ,true);
-          }else{
-            const key='E:'+Math.round((p.x+edgeSide*p.width/2)*1000)+':'+Math.round(p.z*1000)+':'+railSide;
-            if(placedClampKeys.has(key))continue;placedClampKeys.add(key);
-            addProfileClamp(p,edgeSide*p.width/2,railZ,false);
-          }
+          const centerAcross=acrossAxis==='x'?p.x:p.z;
+          const centerAlong=alongAxis==='x'?p.x:p.z;
+          const neighbor=pvPanels.find(o=>{
+            if(o.id===p.id||!!o.rotated!==!!p.rotated)return false;
+            const oAcross=acrossAxis==='x'?o.x:o.z;
+            const oAlong=alongAxis==='x'?o.x:o.z;
+            const oAcrossSpan=p.rotated?(o.spanZ??o.width):(o.spanX??o.width);
+            const oAlongSpan=p.rotated?(o.spanX??o.length):(o.spanZ??o.length);
+            return Math.abs(oAlong-centerAlong)<Math.max(.03,Math.abs(alongSpan-oAlongSpan)/2+.02) &&
+              Math.abs(oAcross-(centerAcross+edgeSide*(acrossSpan+oAcrossSpan)/2+edgeSide*gapAcross))<.035;
+          });
+          const q=panelQuaternion(p);
+          const edgeLocal=edgeSide*(p.width/2+(neighbor?gapAcross/2:0));
+          const worldPoint=new THREE.Vector3(edgeLocal,-.0225,railZ).applyQuaternion(q).add(p.mesh.position);
+          const key=(neighbor?'M:':'E:')+Math.round(worldPoint.x*1000)+':'+Math.round(worldPoint.z*1000);
+          if(placedClampKeys.has(key))continue;
+          placedClampKeys.add(key);
+          if(neighbor&&p.id>neighbor.id)continue;
+          addProfileClamp(p,edgeLocal,railZ,!!neighbor);
         }
       }
     }
@@ -679,8 +695,15 @@ function refreshPvStats(){
   $('cancelMovePv').disabled=!pvMoveMode;
 }
 function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,aisleMode='even',aisleGap=.3){
-  const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL,edge=.15;
-  const rows=Math.max(0,Math.floor((W-2*edge+gapZ)/(spanZ+gapZ)));
+  const spanX=rotated?panelL:panelW,spanZ=rotated?panelW:panelL;
+  // Với mái 2 dốc, chỉ bố trí trên một mặt mái (+Z) trong một lượt.
+  // Không được coi hai mặt mái là một mặt phẳng chữ nhật rồi chia PV qua sống mái.
+  const singleGableFace=roofType==='gable';
+  const faceWidth=singleGableFace?W/2:W;
+  const railMode=$('pvMounting')?.value==='direct';
+  const requestedOverhang=Math.max(0,Number($('pvRailOverhangTop')?.value)||0,Number($('pvRailOverhangBottom')?.value)||0)/1000;
+  const edge=railMode?Math.max(.02,requestedOverhang+.02):.15;
+  const rows=Math.max(0,Math.floor((faceWidth-2*edge+gapZ)/(spanZ+gapZ)));
   if(!rows)return [];
   // Rail nhôm: chừa lối đi theo các dãy pin dọc trục X.
   // "even": khoảng lối đi lặp giữa từng dãy; "paired": hai dãy kề nhau rồi mới chừa lối đi.
@@ -699,7 +722,15 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
     cursor+=spanX;
     if(col<cols-1){cursor+=gapX;if(extraAfter(col))cursor+=aisleGap;}
   }
-  const startX=-cursor/2,startZ=-(rows*spanZ+(rows-1)*gapZ)/2,result=[];
+  // Căn mảng về một đầu mái để rail nhô đúng giá trị người dùng nhập,
+  // thay vì luôn căn giữa khiến hai đầu rail không theo mép mái.
+  const startX=railMode
+    ? -L/2+edge+spanX/2
+    : -cursor/2;
+  const startZ=singleGableFace
+    ? W/2-edge-spanZ/2-(rows-1)*(spanZ+gapZ)
+    : -(rows*spanZ+(rows-1)*gapZ)/2;
+  const result=[];
   // Duyệt theo cột trước, từ đầu mái lên cuối mái. Khi người dùng nhập
   // số lượng nhỏ (ví dụ 3 tấm), hệ thống ưu tiên xếp thành một cột liên tục
   // thay vì trải ngang thành một hàng như cách duyệt row-major trước đây.
