@@ -7,3 +7,6 @@
 [hidden]{display:none!important}.btn-danger{background:#38252c;border-color:#75444c;color:#ffb0b0}#pvPlacedCount,#pvTotalArea{color:#65d9b7}
 
 #pvBracketSpacingField[hidden]{display:none!important}
+
+/* Latest source commit indicator in the top bar */
+.commit-pill{display:flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid #245b59;border-radius:8px;background:#102b30;color:#79ddc2;text-decoration:none;white-space:nowrap}.commit-pill span{font-size:9px;font-weight:800;letter-spacing:1px;color:#82a99f}.commit-pill code{font:700 12px ui-monospace,SFMono-Regular,Consolas,monospace;color:#8df0d1;letter-spacing:.3px}.commit-pill:hover{border-color:#42b99d;background:#15383a}@media(max-width:700px){.commit-pill{order:3;margin-left:auto;padding:6px 10px}.top-actions{align-items:center}}
