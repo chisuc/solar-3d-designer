@@ -37,6 +37,7 @@ scene.add(modelGroup);
 let pvPanelGroup = new THREE.Group();
 let pvMountingGroup = new THREE.Group();
 let pvPanelsVisible = true;
+let materialSummarySnapshot = null;
 let roofType = 'gable';
 let photoUrls = [];
 let siteObjects = [];
@@ -334,7 +335,9 @@ function buildPvMounting(){
     geometry.computeVertexNormals();
     const rail=new THREE.Mesh(geometry,pvRailMat);
     rail.position.copy(a);rail.quaternion.setFromRotationMatrix(basis);
-    rail.castShadow=true;rail.receiveShadow=true;pvMountingGroup.add(rail);
+    rail.castShadow=true;rail.receiveShadow=true;
+    rail.userData.materialType='rail';rail.userData.lengthM=end-start;
+    pvMountingGroup.add(rail);
     return rail;
   };
 
@@ -407,7 +410,7 @@ function buildPvMounting(){
           const shape=new THREE.Shape();shape.moveTo(-.0105,-.004);shape.lineTo(.0105,-.004);shape.lineTo(.0105,.004);shape.lineTo(-.0105,.004);shape.closePath();
           const connector=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.15,bevelEnabled:false}),pvBracketMat);
           connector.position.copy(center).addScaledVector(tangent,-.075);connector.quaternion.setFromRotationMatrix(basis);
-          connector.castShadow=true;pvMountingGroup.add(connector);
+          connector.castShadow=true;connector.userData.materialType='railConnector';pvMountingGroup.add(connector);
           const holeMat=new THREE.MeshBasicMaterial({color:0x253344});
           for(const d of [.03,.12]){
             const hole=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.001,16),holeMat);
@@ -434,6 +437,7 @@ function buildPvMounting(){
             const slot=new THREE.Mesh(new THREE.BoxGeometry(.009,.0008,.032),new THREE.MeshBasicMaterial({color:0x253344}));
             slot.position.set(.0068,.045,.02);foot.add(slot);
             foot.position.set(x,y-.03,z);
+            foot.userData.materialType='LBracket';
             const tangent=line.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1);
             tangent.addScaledVector(n,-tangent.dot(n)).normalize();
             const localX=new THREE.Vector3().crossVectors(n,tangent).normalize();
@@ -466,7 +470,8 @@ function buildPvMounting(){
       const q=panelQuaternion(p);
       const local=new THREE.Vector3(lx,-.0225,lz).applyQuaternion(q);
       mesh.position.copy(p.mesh.position).add(local);
-      mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;pvMountingGroup.add(mesh);
+      mesh.quaternion.copy(q);mesh.castShadow=true;mesh.receiveShadow=true;
+      mesh.userData.materialType=isMid?'midClamp':'endClamp';pvMountingGroup.add(mesh);
     };
     const gapAcross=mm('pvGapX',20);
     for(const p of pvPanels){
@@ -552,6 +557,7 @@ function buildPvMounting(){
       tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
       const localX=new THREE.Vector3().crossVectors(normal,tangent).normalize();
       const pat=new THREE.Group();
+      pat.userData.materialType='patZ';
       pat.position.set(px,roofTop+baseOffset,pz);
       pat.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(localX,normal,tangent));
       const profile=new THREE.Mesh(makePatProfile(),patMat);
@@ -570,6 +576,66 @@ function buildPvMounting(){
     }
   }
 }
+
+function renderMaterialSummary(){
+  const host=$('materialSummaryContent');if(!host)return;
+  if(!materialSummarySnapshot){
+    host.innerHTML='<p class="summary-empty">Chưa có bảng kê. Hoàn tất bố trí PV và chọn phương án lắp đặt, sau đó bấm <strong>Tính khối lượng</strong>.</p>';
+    $('materialSummaryStatus').textContent='Chưa tính';
+    return;
+  }
+  const s=materialSummarySnapshot;
+  $('materialSummaryStatus').textContent='Đã tính · '+s.mountingLabel;
+  const rows=[
+    ['Tấm pin PV',s.panelCount,'tấm'],
+    ...(s.mode==='direct'?[
+      ['Thanh rail nhôm',s.railCount,'đoạn/cây cắt'],
+      ['Tổng chiều dài rail',fmtQty(s.railLengthMm),'mm'],
+      ['Bộ nối rail',s.railConnectorCount,'bộ'],
+      ['Chân L',s.lBracketCount,'cái'],
+      ['Kẹp biên',s.endClampCount,'cái'],
+      ['Kẹp giữa',s.midClampCount,'cái']
+    ]:[
+      ['Pat Z',s.patCount,'cái'],
+      ['Vít mô phỏng Pat Z',s.patScrewCount,'cái']
+    ])
+  ];
+  host.innerHTML='<div class="summary-meta">Phương án: <strong>'+s.mountingLabel+'</strong><br>Kích thước PV: '+s.panelLengthMm+' × '+s.panelWidthMm+' mm</div>'+
+    '<table class="material-table"><thead><tr><th>Vật tư</th><th>Số lượng</th><th>ĐVT</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>').join('')+
+    '</tbody></table><p class="summary-footnote">Số lượng phụ kiện được đếm từ các chi tiết đang dựng trong mô hình 3D. Đây là bảng kê mô hình, cần đối chiếu bản vẽ thi công và quy cách vật tư trước khi đặt hàng.</p>';
+}
+function fmtQty(value){return Number(value).toLocaleString('vi-VN',{maximumFractionDigits:1});}
+function calculateMaterialSummary(){
+  if(!pvPanels.length){
+    $('materialSummaryStatus').textContent='Chưa có PV';
+    $('materialSummaryContent').innerHTML='<p class="summary-empty">Bạn cần bố trí tấm PV trước khi tính khối lượng.</p>';
+    return;
+  }
+  const counts={railCount:0,railLengthM:0,railConnectorCount:0,lBracketCount:0,endClampCount:0,midClampCount:0,patCount:0};
+  pvMountingGroup.traverse(obj=>{
+    const type=obj.userData?.materialType;
+    if(type==='rail'){counts.railCount++;counts.railLengthM+=obj.userData.lengthM||0;}
+    else if(type==='railConnector')counts.railConnectorCount++;
+    else if(type==='LBracket')counts.lBracketCount++;
+    else if(type==='endClamp')counts.endClampCount++;
+    else if(type==='midClamp')counts.midClampCount++;
+    else if(type==='patZ')counts.patCount++;
+  });
+  const direct=$('pvMounting').value==='direct';
+  materialSummarySnapshot={
+    mode:direct?'direct':'zrail',
+    mountingLabel:direct?'Rail nhôm':'Pat Z',
+    panelCount:pvPanels.length,
+    panelLengthMm:Number($('pvLength').value)||0,
+    panelWidthMm:Number($('pvWidth').value)||0,
+    railLengthMm:Math.round(counts.railLengthM*1000),
+    ...counts,
+    patScrewCount:counts.patCount*2
+  };
+  renderMaterialSummary();
+}
+
 function refreshPvStats(){
   $('pvPlacedCount').textContent=pvPanels.length.toLocaleString('vi-VN');
   const area=pvPanels.reduce((sum,p)=>sum+p.width*p.length,0);
@@ -658,7 +724,8 @@ function moveSelectedPv(x,z){
   const roofY=roofType==='mono'?H:H+.18;
   if(!pvCandidateValid(x,z,p.spanX??(p.rotated?p.length:p.width),p.spanZ??(p.rotated?p.width:p.length),L,W,roofY,rise)){ $('pvEditStatus').textContent='Vị trí không hợp lệ hoặc bị vật cản / mép mái. Hãy chọn vị trí khác.';return false;}
   p.x=x;p.z=z;const n=roofNormalAt(x,z,L,W,roofY,rise);p.mesh.position.set(x,roofHeightAt(x,z,L,W,roofY,rise),z).addScaledVector(n,.0905);p.mesh.quaternion.copy(panelQuaternion(p,x,z));
-  pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';refreshPvStats();return true;
+  pvMoveMode=false;controls.enabled=true;renderer.domElement.style.cursor='grab';
+  materialSummarySnapshot=null;renderMaterialSummary();refreshPvStats();return true;
 }
 function addParapet(L,W,roofY) {
   if (roofType !== 'flat' || !$('parapetEnabled')?.checked) return;
@@ -702,6 +769,8 @@ function renderSiteObjectList(){
   });
 }
 function buildModel() {
+  materialSummarySnapshot=null;
+  renderMaterialSummary();
   clearModel();
   pvPanelGroup = new THREE.Group();
   pvPanelGroup.name = 'PV_MODULES';
@@ -979,6 +1048,14 @@ new ResizeObserver(resize).observe(viewport);
 resize();
 
 $('resetBtn').addEventListener('click', buildModel);
+$('calculateMaterials').addEventListener('click',calculateMaterialSummary);
+$('toggleModelProperties').addEventListener('click',()=>{
+  const panel=$('modelProperties'),button=$('toggleModelProperties');
+  const opening=panel.hidden;
+  panel.hidden=!opening;
+  button.setAttribute('aria-expanded',String(opening));
+  $('modelPropertiesChevron').textContent=opening?'▾':'▸';
+});
 $('togglePvVisibility').addEventListener('click',()=>{
   pvPanelsVisible=!pvPanelsVisible;
   pvPanelGroup.visible=pvPanelsVisible;
