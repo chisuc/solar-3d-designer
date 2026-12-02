@@ -699,20 +699,31 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
   if(!rows)return [];
   // Rail nhôm: chừa lối đi theo các dãy pin dọc trục X.
   // "even": khoảng lối đi lặp giữa từng dãy; "paired": hai dãy kề nhau rồi mới chừa lối đi.
-  const pitchX=spanX+gapX, usableX=L-2*edge;
-  const extraAfter=col=>aisleMode==='paired' ? ((col+1)%2===0) : true;
+  const usableX=L-2*edge;
+  // Khe ghép module (gapX) luôn được giữ nguyên giữa mọi tấm liền kề.
+  // Lối đi (aisleGap) là một khoảng riêng, chỉ chèn tại ranh giới cụm:
+  // "Cách đều" = một lối đi ở giữa mảng; "Kề nhau" = sau mỗi 2 cột PV.
+  const aisleCountFor = count => aisleMode==='paired'
+    ? Math.floor((count-1)/2)
+    : (aisleMode==='even' && count>1 ? 1 : 0);
   let cols=0,totalX=0;
-  while(true){
-    const next=totalX+(cols?gapX:0)+spanX+(cols&&extraAfter(cols-1)?aisleGap:0);
-    if(next>usableX+.000001)break;
-    totalX=next;cols++;
+  for(let count=1;count<=Math.ceil(usableX/spanX)+1;count++){
+    const required=count*spanX+(count-1)*gapX+aisleCountFor(count)*aisleGap;
+    if(required>usableX+.000001)break;
+    cols=count;totalX=required;
   }
   if(!cols)return [];
   const xOffsets=[];let cursor=0;
   for(let col=0;col<cols;col++){
     xOffsets.push(cursor+spanX/2);
     cursor+=spanX;
-    if(col<cols-1){cursor+=gapX;if(extraAfter(col))cursor+=aisleGap;}
+    if(col<cols-1){
+      cursor+=gapX;
+      const isAisle=aisleMode==='paired'
+        ? (col+1)%2===0
+        : (aisleMode==='even' && col===Math.floor(cols/2)-1);
+      if(isAisle)cursor+=aisleGap;
+    }
   }
   // Căn mảng về một đầu mái để rail nhô đúng giá trị người dùng nhập,
   // thay vì luôn căn giữa khiến hai đầu rail không theo mép mái.
