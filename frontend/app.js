@@ -722,7 +722,7 @@ function generatePvCandidates(rotated,L,W,roofY,rise,panelL,panelW,gapX,gapZ,ais
   }
   // Gom phần dư về cùng một đầu mái thay vì căn giữa mảng PV.
   const startX=-L/2+edge-spanX/2;
-  const outerZ=isGable?W/2:W/2-edge;
+  const outerZ=W/2-edge;
   const startAbsZ=outerZ-spanZ/2-(rows-1)*(spanZ+gapZ);
   const result=[];
   for(let col=0;col<cols;col++)for(let row=0;row<rows;row++){
